@@ -240,6 +240,19 @@ async function readCappedBytes(res: Response): Promise<Uint8Array | null> {
 }
 
 /**
+ * CVE-2026-111497: Node fetch decodes Brotli lazily, on the first body read,
+ * and the remote host picks Content-Encoding no matter what the request asked
+ * for. Both legs below run before the envelope is authenticated, so refuse a
+ * compressed response before any read. Mirrors the library's card fetch.
+ */
+async function refuseEncodedBody(res: Response): Promise<boolean> {
+  const contentEncoding = res.headers.get("Content-Encoding");
+  if (contentEncoding === null || contentEncoding.toLowerCase() === "identity") return false;
+  try { await res.body?.cancel(); } catch { /* ignore */ }
+  return true;
+}
+
+/**
  * Fetch and parse the DID document. This is the only leg that still decodes
  * leniently: a did:web document is unsigned, not a signed artifact under any
  * spec, so the byte-level signed-body gate does not apply to it.
@@ -256,8 +269,9 @@ async function fetchJson(
       method: "GET",
       redirect: "manual",
       signal: controller.signal,
-      headers: { accept: "application/json" },
+      headers: { accept: "application/json", "accept-encoding": "identity" },
     });
+    if (await refuseEncodedBody(res)) return null;
     if (!res.ok) return null;
     const buf = await readCappedBytes(res);
     if (buf === null) return null;
@@ -296,8 +310,9 @@ async function fetchCardBytes(
       method: "GET",
       redirect: "manual",
       signal: controller.signal,
-      headers: { accept: "application/json" },
+      headers: { accept: "application/json", "accept-encoding": "identity" },
     });
+    if (await refuseEncodedBody(res)) return null;
     if (res.status !== 200) return null;
     const bodyRaw = await readCappedBytes(res);
     if (bodyRaw === null) return null;
