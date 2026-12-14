@@ -308,6 +308,109 @@ describe("resolveAgentCardForDidWeb", () => {
     expect(result).toBeNull();
   });
 
+  // CVE-2026-111497: Node fetch decodes Brotli on the first body read, so a
+  // compressed response must be refused before the body is touched. The
+  // fetch runs before the envelope is authenticated, so any sender can aim it.
+  describe("refuses a compressed response before reading it", () => {
+    const DID_DOC_URL = "https://example.com/.well-known/did.json";
+
+    function trackedBody(bytes: Uint8Array, onRead: () => void, onCancel?: () => void): ReadableStream<Uint8Array> {
+      return new ReadableStream<Uint8Array>({
+        pull(controller) {
+          onRead();
+          controller.enqueue(bytes);
+          controller.close();
+        },
+        cancel() {
+          onCancel?.();
+        },
+      }, { highWaterMark: 0 });
+    }
+
+    function fetcherWith(opts: {
+      didDocEncoding?: string;
+      cardEncoding?: string;
+      onRead?: (url: string) => void;
+      onCancel?: (url: string) => void;
+      seen?: Array<{ url: string; acceptEncoding: string | null }>;
+    }) {
+      const card = buildCard(DID);
+      return (async (url: string | URL, init?: RequestInit) => {
+        const u = String(url);
+        opts.seen?.push({ url: u, acceptEncoding: new Headers(init?.headers).get("accept-encoding") });
+        const read = () => opts.onRead?.(u);
+        const cancel = () => opts.onCancel?.(u);
+        if (u === DID_DOC_URL) {
+          const headers: Record<string, string> = { "content-type": "application/json" };
+          if (opts.didDocEncoding !== undefined) headers["content-encoding"] = opts.didDocEncoding;
+          const body = new TextEncoder().encode(JSON.stringify({ id: DID, service: [] }));
+          return new Response(trackedBody(body, read, cancel), { status: 200, headers });
+        }
+        if (u === VERSIONED) {
+          const headers: Record<string, string> = { "content-type": "application/json" };
+          if (opts.cardEncoding !== undefined) headers["content-encoding"] = opts.cardEncoding;
+          const body = new TextEncoder().encode(JSON.stringify(card));
+          return new Response(trackedBody(body, read, cancel), { status: 200, headers });
+        }
+        return new Response("nope", { status: 404 });
+      }) as typeof fetch;
+    }
+
+    it.each(["br", "gzip"])("refuses a DID document served with Content-Encoding %s", async (encoding) => {
+      const reads: string[] = [];
+      const fetcher = fetcherWith({ didDocEncoding: encoding, onRead: (u) => reads.push(u) });
+      const result = await resolveAgentCardForDidWeb(DID, { fetcher });
+      expect(result).toBeNull();
+      expect(reads).not.toContain(DID_DOC_URL);
+    });
+
+    it.each(["br", "gzip"])("refuses a card served with Content-Encoding %s", async (encoding) => {
+      const reads: string[] = [];
+      const fetcher = fetcherWith({ cardEncoding: encoding, onRead: (u) => reads.push(u) });
+      const result = await resolveAgentCardForDidWeb(DID, { fetcher });
+      expect(result).toBeNull();
+      expect(reads).toContain(DID_DOC_URL);
+      expect(reads).not.toContain(VERSIONED);
+    });
+
+    it.each(["identity, br", "br, identity", "br,identity"])(
+      "refuses a multi-value Content-Encoding %s like the library does",
+      async (encoding) => {
+        const reads: string[] = [];
+        const fetcher = fetcherWith({ cardEncoding: encoding, onRead: (u) => reads.push(u) });
+        expect(await resolveAgentCardForDidWeb(DID, { fetcher })).toBeNull();
+        expect(reads).not.toContain(VERSIONED);
+      },
+    );
+
+    it("cancels the refused body instead of leaving it open", async () => {
+      const cancelled: string[] = [];
+      const fetcher = fetcherWith({ cardEncoding: "br", onCancel: (u) => cancelled.push(u) });
+      expect(await resolveAgentCardForDidWeb(DID, { fetcher })).toBeNull();
+      expect(cancelled).toEqual([VERSIONED]);
+    });
+
+    it("asks for an identity encoding on every request", async () => {
+      const seen: Array<{ url: string; acceptEncoding: string | null }> = [];
+      const result = await resolveAgentCardForDidWeb(DID, { fetcher: fetcherWith({ seen }) });
+      expect(result).not.toBeNull();
+      expect(seen.map((s) => s.url)).toEqual([DID_DOC_URL, VERSIONED]);
+      for (const s of seen) expect(s.acceptEncoding).toBe("identity");
+    });
+
+    it.each(["identity", "IDENTITY"])("still accepts responses served with Content-Encoding %s", async (encoding) => {
+      const fetcher = fetcherWith({ didDocEncoding: encoding, cardEncoding: encoding });
+      const result = await resolveAgentCardForDidWeb(DID, { fetcher });
+      expect(result).not.toBeNull();
+      expect((result as { agentId: string }).agentId).toBe(DID);
+    });
+
+    it("still accepts responses with no Content-Encoding", async () => {
+      const result = await resolveAgentCardForDidWeb(DID, { fetcher: fetcherWith({}) });
+      expect(result).not.toBeNull();
+    });
+  });
+
   // 0.20.0 moved the card leg onto the response bytes so a lenient decode can
   // no longer hide invalid UTF-8 or a leading BOM from the signed-body gate.
   // The DID document leg is unaffected: a did:web document is unsigned.
