@@ -311,7 +311,7 @@ The Vectors column of every row above names the `conformance/v1` categories whos
 | `agent-card` | `base` | 55 | D2, D3, D4, D6, K2 |
 | `agent-card-evidence` | `evidence` | 19 | none |
 | `agent-card-fetch` | `base` | 37 | none |
-| `agent-card-signature` | `base` | 53 | none |
+| `agent-card-signature` | `base` | 59 | none |
 | `agent-card-signature-phase-c` | `staged` | 10 | none |
 | `attestation` | `evidence` | 34 | none |
 | `audit-query-response` | `audit` | 27 | W9, W11, W15, W16 |
@@ -343,7 +343,7 @@ The Vectors column of every row above names the `conformance/v1` categories whos
 | `signed-body-utf8` | `base` | 21 | none |
 | `timestamp-validity` | `base` | 25 | none |
 
-50 of 124 requirement rows cite at least one category; 19 of 35 categories are cited by at least one row; the corpus holds 979 cases.
+50 of 124 requirement rows cite at least one category; 19 of 35 categories are cited by at least one row; the corpus holds 985 cases.
 <!-- END GENERATED checklist-vector-matrix -->
 
 ---

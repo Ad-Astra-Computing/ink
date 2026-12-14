@@ -1102,3 +1102,201 @@ describe("verifyAgentCardSignature — staged Phase C flag", () => {
     expect(result.reason).toBe("unsigned_after_authenticated");
   });
 });
+
+describe("verifyAgentCardSignature: continuity through the links newer than the cache", () => {
+  // Genuine history: v1 genesis commits k1, v2 k1 retires itself and adds k2,
+  // v3 k2 is revoked and k3 added. A is k1, B is k2, H is k3, OTHER is k4.
+  type Link = NonNullable<AgentCard["rotationChain"]>[number];
+  async function link(
+    keySetVersion: number,
+    signing: ReturnType<typeof signingEntry>[],
+    prevKeyId: string,
+    priv: Uint8Array,
+  ): Promise<Link> {
+    const body = { keySetVersion, signing, prevKeyId };
+    return { ...body, signature: await signRotationLink(body, priv) } as Link;
+  }
+  async function signedCard(
+    agentId: string,
+    signing: ReturnType<typeof signingEntry>[],
+    keySetVersion: number,
+    chain: Link[] | undefined,
+    keyId: string,
+    priv: Uint8Array,
+  ): Promise<AgentCard> {
+    const card = baseCard(agentId, G.multibase);
+    card.keys = { signing, encryption: [] };
+    card.currentSigningKeyId = keyId;
+    card.keySetVersion = keySetVersion;
+    card.updatedAt = UPDATED_AT;
+    if (chain) card.rotationChain = chain;
+    return attachCardSignature(card, keyId, priv);
+  }
+  async function history() {
+    const agentId = deriveAgentId(G.pub);
+    const v3Set = [signingEntry("k1", A, "retired"), signingEntry("k2", B, "revoked"), signingEntry("k3", H, "active")];
+    const l1 = await link(1, [signingEntry("k1", A, "active")], "g", G.priv);
+    const l2 = await link(2, [signingEntry("k1", A, "retired"), signingEntry("k2", B, "active")], "k1", A.priv);
+    const l3 = await link(3, v3Set, "k2", B.priv);
+    const cached = await signedCard(agentId, v3Set, 3, [l1, l2, l3], "k3", H.priv);
+    return { agentId, v3Set, l1, l2, l3, cached };
+  }
+
+  it("rejects a fork made below the cached version by a key the cache revoked", async () => {
+    const { agentId, l1, l2, cached } = await history();
+    const f3 = await link(3, [signingEntry("x", X, "active")], "k2", B.priv);
+    const f4 = await link(4, [signingEntry("x", X, "active")], "x", X.priv);
+    const forged = await signedCard(agentId, [signingEntry("x", X, "active")], 4, [l1, l2, f3, f4], "x", X.priv);
+    const result = await verifyAgentCardSignature(forged, agentId, { profile: "1.0", cachedCard: cached });
+    expect(result.rejected).toBe(true);
+    expect(result.reason).toBe("continuity_unreachable_key");
+    expect(result.auditEvents).toContain("card.continuity_violation");
+  });
+
+  it("rejects a fork whose link at the cached version disagrees with the cached set", async () => {
+    // The forged v3 marks the retired k1 active, so k1 can sign v4 and the card.
+    const { agentId, l1, l2, cached } = await history();
+    const f3 = await link(3, [signingEntry("k1", A, "active"), signingEntry("x", X, "active")], "k2", B.priv);
+    const f4 = await link(4, [signingEntry("k1", A, "active")], "k1", A.priv);
+    const forged = await signedCard(agentId, [signingEntry("k1", A, "active")], 4, [l1, l2, f3, f4], "k1", A.priv);
+    const result = await verifyAgentCardSignature(forged, agentId, { profile: "1.0", cachedCard: cached });
+    expect(result.rejected).toBe(true);
+    expect(result.reason).toBe("continuity_unreachable_key");
+  });
+
+  it("rejects the fork when the cache carries no keySetVersion", async () => {
+    const { agentId, l1, l2, v3Set } = await history();
+    const cached = baseCard(agentId, G.multibase);
+    cached.keys = { signing: v3Set, encryption: [] };
+    cached.currentSigningKeyId = "k3";
+    const f3 = await link(3, [signingEntry("x", X, "active")], "k2", B.priv);
+    const forged = await signedCard(agentId, [signingEntry("x", X, "active")], 3, [l1, l2, f3], "x", X.priv);
+    const result = await verifyAgentCardSignature(forged, agentId, { profile: "1.0", cachedCard: cached });
+    expect(result.rejected).toBe(true);
+    expect(result.reason).toBe("continuity_unreachable_key");
+  });
+
+  it("rejects a different key set at the cached keySetVersion", async () => {
+    const agentId = deriveAgentId(G.pub);
+    const cached = await signedCard(agentId, [signingEntry("g1", G, "active")], 1, undefined, "g1", G.priv);
+    const variants = [
+      [signingEntry("g1", G, "active"), signingEntry("h1", H, "active")],
+      [signingEntry("g1", G, "active"), signingEntry("h1", H, "revoked")],
+    ];
+    for (const signing of variants) {
+      const card = await signedCard(agentId, signing, 1, undefined, "g1", G.priv);
+      const result = await verifyAgentCardSignature(card, agentId, { profile: "1.0", cachedCard: cached });
+      expect(result.rejected).toBe(true);
+      expect(result.reason).toBe("continuity_unreachable_key");
+      expect(result.auditEvents).toContain("card.continuity_violation");
+    }
+  });
+
+  it("rejects a same-version card that un-revokes a key or swaps its bytes", async () => {
+    const agentId = deriveAgentId(G.pub);
+    const cached = await signedCard(
+      agentId,
+      [signingEntry("g1", G, "active"), signingEntry("h1", H, "revoked")],
+      1,
+      undefined,
+      "g1",
+      G.priv,
+    );
+    for (const second of [signingEntry("h1", H, "active"), signingEntry("h1", X, "revoked")]) {
+      const card = await signedCard(agentId, [signingEntry("g1", G, "active"), second], 1, undefined, "g1", G.priv);
+      const result = await verifyAgentCardSignature(card, agentId, { profile: "1.0", cachedCard: cached });
+      expect(result.rejected).toBe(true);
+      expect(result.reason).toBe("continuity_unreachable_key");
+    }
+  });
+
+  it("rejects when the cached card leaves no non-revoked key to anchor on", async () => {
+    const agentId = deriveAgentId(G.pub);
+    const card = await signedCard(agentId, [signingEntry("g1", G, "active")], 2, undefined, "g1", G.priv);
+    for (const signing of [[signingEntry("g1", G, "revoked")], []]) {
+      const cachedCard = baseCard(agentId, G.multibase);
+      cachedCard.keys = { signing, encryption: [] };
+      cachedCard.keySetVersion = 1;
+      const result = await verifyAgentCardSignature(card, agentId, { profile: "1.0", cachedCard });
+      expect(result.rejected).toBe(true);
+      expect(result.reason).toBe("continuity_unreachable_key");
+      expect(result.auditEvents).toContain("card.continuity_violation");
+    }
+  });
+
+  it("accepts the genuine card cold and a metadata-only update at the same version", async () => {
+    const { agentId, v3Set, l1, l2, l3, cached } = await history();
+    const cold = await verifyAgentCardSignature(cached, agentId, PROFILE_10);
+    expect(cold.reason).toBe("signed_authenticated");
+
+    const card = baseCard(agentId, G.multibase);
+    card.keys = { signing: v3Set, encryption: [] };
+    card.currentSigningKeyId = "k3";
+    card.keySetVersion = 3;
+    card.updatedAt = "2026-08-01T00:00:00Z";
+    card.rotationChain = [l1, l2, l3];
+    card.displayName = "Renamed";
+    const updated = await attachCardSignature(card, "k3", H.priv);
+    const warm = await verifyAgentCardSignature(updated, agentId, { profile: "1.0", cachedCard: cached });
+    expect(warm.authenticated).toBe(true);
+    expect(warm.reason).toBe("signed_authenticated");
+  });
+
+  it("accepts a retire-then-add rotation one version past the cache", async () => {
+    const { agentId, v3Set, l1, l2, l3, cached } = await history();
+    const v4Set = [...v3Set.slice(0, 2), signingEntry("k3", H, "retired"), signingEntry("k4", OTHER, "active")];
+    const l4 = await link(4, v4Set, "k3", H.priv);
+    const card = await signedCard(agentId, v4Set, 4, [l1, l2, l3, l4], "k4", OTHER.priv);
+    const result = await verifyAgentCardSignature(card, agentId, { profile: "1.0", cachedCard: cached });
+    expect(result.authenticated).toBe(true);
+    expect(result.reason).toBe("signed_authenticated");
+  });
+
+  it("accepts several rotations past the cache", async () => {
+    const { agentId, l1, l2, l3 } = await history();
+    const cachedCard = await signedCard(
+      agentId,
+      [signingEntry("k1", A, "retired"), signingEntry("k2", B, "active")],
+      2,
+      [l1, l2],
+      "k2",
+      B.priv,
+    );
+    const v4Set = [signingEntry("k3", H, "retired"), signingEntry("k4", OTHER, "active")];
+    const l4 = await link(4, v4Set, "k3", H.priv);
+    const v5Set = [signingEntry("k4", OTHER, "retired"), signingEntry("x", X, "active")];
+    const l5 = await link(5, v5Set, "k4", OTHER.priv);
+    const card = await signedCard(agentId, v5Set, 5, [l1, l2, l3, l4, l5], "x", X.priv);
+    const result = await verifyAgentCardSignature(card, agentId, { profile: "1.0", cachedCard });
+    expect(result.authenticated).toBe(true);
+    expect(result.reason).toBe("signed_authenticated");
+  });
+
+  it("accepts a compressed genesis chain whose card a cached key signed", async () => {
+    const { agentId, cached } = await history();
+    const v6Set = [signingEntry("k3", H, "active"), signingEntry("k4", OTHER, "active")];
+    const root = await link(6, v6Set, "g", G.priv);
+    const card = await signedCard(agentId, v6Set, 6, [root], "k3", H.priv);
+    const result = await verifyAgentCardSignature(card, agentId, { profile: "1.0", cachedCard: cached });
+    expect(result.authenticated).toBe(true);
+    expect(result.reason).toBe("signed_authenticated");
+  });
+
+  it("anchors a cached legacy single-key card on its top-level key", async () => {
+    const agentId = deriveAgentId(G.pub);
+    const legacy = baseCard(agentId, G.multibase);
+    legacy.keySetVersion = 1;
+    legacy.updatedAt = UPDATED_AT;
+    const cachedCard = await attachCardSignature(legacy, "bootstrap", G.priv);
+    const same = await verifyAgentCardSignature(cachedCard, agentId, { profile: "1.0", cachedCard });
+    expect(same.reason).toBe("signed_authenticated");
+
+    const keyed = await signedCard(agentId, [signingEntry("g1", G, "active")], 2, undefined, "g1", G.priv);
+    const upgraded = await verifyAgentCardSignature(keyed, agentId, { profile: "1.0", cachedCard });
+    expect(upgraded.reason).toBe("signed_authenticated");
+
+    const sameVersion = await signedCard(agentId, [signingEntry("g1", G, "active")], 1, undefined, "g1", G.priv);
+    const equivocal = await verifyAgentCardSignature(sameVersion, agentId, { profile: "1.0", cachedCard });
+    expect(equivocal.reason).toBe("continuity_unreachable_key");
+  });
+});

@@ -169,7 +169,7 @@ func VerifyAgentCardSignature(card map[string]interface{}, agentID string, optio
 
 	// ── §5 step 4: continuity and rollback ──
 	if cachedCard != nil {
-		if rejected, reason := checkCardContinuity(card, cachedCard, proof.signerKey, rooting.verifiedSigners); rejected {
+		if rejected, reason := checkCardContinuity(card, cachedCard, proof.signerKey, rooting.verifiedLinks); rejected {
 			events := append(append([]string{}, rooting.auditEvents...), "card.continuity_violation")
 			return CardVerifyResult{Authenticated: false, Rejected: true, Reason: reason, AuditEvents: events}
 		}
@@ -289,18 +289,22 @@ type rootCardResult struct {
 	rejected    bool
 	reason      CardVerifyReason
 	auditEvents []string
-	// verifiedSigners are the ordered key bytes that ACTUALLY exercised signing
-	// authority while the chain was verified: link 1's resolved root (the genesis
-	// key, or the DID-document key it verified against) and every later link's
-	// verified signer. This is the ONLY basis §6 continuity may bridge through — a
-	// key that merely appears in some link's committed `signing` set signed
-	// nothing and carries no authority. Empty for a no-chain root (the card signer
-	// covers it).
-	verifiedSigners [][]byte
+	// verifiedLinks are every verified link genesis-to-head, each with the key
+	// that ACTUALLY signed it: link 1's resolved root (the genesis key, or the
+	// DID-document key it verified against) and every later link's resolved
+	// prevKeyId key. A key that merely appears in some link's committed `signing`
+	// set signed nothing and carries no authority. Empty when no chain was walked.
+	verifiedLinks []verifiedLink
 }
 
-func rootCardOk(auditEvents []string, verifiedSigners [][]byte) rootCardResult {
-	return rootCardResult{rejected: false, reason: ReasonSignedAuthenticated, auditEvents: auditEvents, verifiedSigners: verifiedSigners}
+type verifiedLink struct {
+	keySetVersion float64
+	signer        []byte
+	signing       []committedKey
+}
+
+func rootCardOk(auditEvents []string, verifiedLinks []verifiedLink) rootCardResult {
+	return rootCardResult{rejected: false, reason: ReasonSignedAuthenticated, auditEvents: auditEvents, verifiedLinks: verifiedLinks}
 }
 
 func rootCardReject(reason CardVerifyReason, auditEvents []string) rootCardResult {
@@ -374,9 +378,10 @@ func rootChainedCard(card map[string]interface{}, chain []interface{}, rootCandi
 
 	var prevSet []committedKey
 	var prevVersion float64
-	// The keys that actually verified a link signature, collected genesis-to-head.
-	// §6 continuity bridges through THIS basis, never through committed-set members.
-	verifiedSigners := [][]byte{}
+	// Each link with the key that actually verified its signature, collected
+	// genesis-to-head. §6 continuity bridges through these signers, never through
+	// committed-set members.
+	verifiedLinks := []verifiedLink{}
 
 	for i, raw := range chain {
 		link, ok := raw.(map[string]interface{})
@@ -436,7 +441,7 @@ func rootChainedCard(card map[string]interface{}, chain []interface{}, rootCandi
 			if rootedKey == nil {
 				return rootCardReject(link1FailureReason, nil)
 			}
-			verifiedSigners = append(verifiedSigners, rootedKey)
+			verifiedLinks = append(verifiedLinks, verifiedLink{keySetVersion: version, signer: rootedKey, signing: committed})
 		} else {
 			// Link-signer rule (§4.1): the signer named by prevKeyId MUST appear in
 			// the prior link's committed set with status active.
@@ -450,7 +455,7 @@ func rootChainedCard(card map[string]interface{}, chain []interface{}, rootCandi
 			}
 			// This link's verified signer is the prevKeyId key resolved (and now
 			// signature-verified) from the PRIOR link's committed set.
-			verifiedSigners = append(verifiedSigners, signerEntry.key)
+			verifiedLinks = append(verifiedLinks, verifiedLink{keySetVersion: version, signer: signerEntry.key, signing: committed})
 		}
 
 		prevSet = committed
@@ -485,12 +490,12 @@ func rootChainedCard(card map[string]interface{}, chain []interface{}, rootCandi
 		}
 	}
 
-	return rootCardOk(nil, verifiedSigners)
+	return rootCardOk(nil, verifiedLinks)
 }
 
 // ── §6: continuity and rollback ──
 
-func checkCardContinuity(card, cachedCard map[string]interface{}, cardSignerKey []byte, verifiedSigners [][]byte) (bool, CardVerifyReason) {
+func checkCardContinuity(card, cachedCard map[string]interface{}, cardSignerKey []byte, verifiedLinks []verifiedLink) (bool, CardVerifyReason) {
 	// Reject a new card whose keySetVersion is lower than the cached one (§6).
 	cardVer, okCard := cardNumber(card["keySetVersion"])
 	cachedVer, okCached := cardNumber(cachedCard["keySetVersion"])
@@ -501,51 +506,134 @@ func checkCardContinuity(card, cachedCard map[string]interface{}, cardSignerKey 
 	// Reject a new card whose signing key is not reachable from the cached card's
 	// non-revoked signing set, directly OR through the rotation-chain links that
 	// connect the cached set to the new head (§6).
-	cachedSigning, _, _ := cardSigningEntries(cachedCard)
-	cachedNonRevoked := [][]byte{}
-	for _, e := range cachedSigning {
-		em, ok := e.(map[string]interface{})
-		if !ok {
-			continue
+	cachedSet := signingSetOf(cachedCard)
+	anchors := [][]byte{}
+	for _, e := range cachedSet {
+		if e.status != "revoked" && e.key != nil {
+			anchors = append(anchors, e.key)
 		}
-		if status, _ := em["status"].(string); status == "revoked" {
-			continue
-		}
-		mb, _ := em["publicKeyMultibase"].(string)
-		key, err := DecodePublicKeyMultibase(mb)
-		if err != nil {
-			// A cached entry that cannot decode contributes no reachable key.
-			continue
-		}
-		cachedNonRevoked = append(cachedNonRevoked, key)
 	}
-	if len(cachedNonRevoked) == 0 {
-		return false, ReasonSignedAuthenticated
+	// No non-revoked cached key means nothing can authorize the new card.
+	if len(anchors) == 0 {
+		return true, ReasonContinuityUnreachableKey
 	}
 
-	// Reachability bridges ONLY through keys that actually EXERCISED SIGNING
-	// AUTHORITY in the already-verified chain, never through committed-set
-	// membership. A link's committed `signing` set is attacker-chosen JSON: only a
-	// link's SIGNATURE is cryptographically constrained (to a key active in the
-	// predecessor link), and listing a public key in a committed set requires no
-	// secret. So the verified-signer basis is exactly the genesis / link-1 root and
-	// each link's resolved-and-verified signer (rooting.verifiedSigners), plus the
-	// card's own cardSignature signer (which subsumes the no-chain direct-hit case).
-	// Iterating committed members instead lets an attacker with a leaked, now-revoked
-	// historical key STUFF the genuine current key into a forged link's committed set
-	// and bridge continuity through a key that signed nothing.
-	//
-	// This still ACCEPTS an honest agent that rotated twice between two warm fetches:
-	// the cached interior key is the verified signer of the link it signed, so it is
-	// in the basis. It REJECTS the chain-extension fork and the committed-set-stuffing
-	// fork alike.
-	basis := append([][]byte{cardSignerKey}, verifiedSigners...)
-	for _, signer := range basis {
-		if anyBytesEqual(cachedNonRevoked, signer) {
-			return false, ReasonSignedAuthenticated
+	// keySetVersion names one key set. A second, different set at the cached
+	// version, whether on the card or on a chain link, is equivocation: the chain
+	// it sits on forked from the history the cache already authenticated.
+	if okCached {
+		if okCard && cardVer == cachedVer && !sameSigningSet(signingSetOf(card), cachedSet) {
+			return true, ReasonContinuityUnreachableKey
+		}
+		for _, link := range verifiedLinks {
+			if link.keySetVersion == cachedVer && !sameSigningSet(committedAsSet(link.signing), cachedSet) {
+				return true, ReasonContinuityUnreachableKey
+			}
 		}
 	}
+
+	// Only links newer than the cache connect it to the new head, so the first
+	// of them must be signed by a key the cache still holds non-revoked. An older
+	// link's signer may since have been revoked. A cache with no keySetVersion
+	// places no link, so the whole chain counts as newer.
+	for _, link := range verifiedLinks {
+		if okCached && link.keySetVersion <= cachedVer {
+			continue
+		}
+		if anyBytesEqual(anchors, link.signer) {
+			return false, ReasonSignedAuthenticated
+		}
+		break
+	}
+	// Directly: the card's own signer is a key the cache still holds non-revoked.
+	if anyBytesEqual(anchors, cardSignerKey) {
+		return false, ReasonSignedAuthenticated
+	}
 	return true, ReasonContinuityUnreachableKey
+}
+
+// signingSetEntry is one entry of a card's signing set, with its key decoded or
+// nil when it does not decode. keyID and status are empty when the member is not
+// a string.
+type signingSetEntry struct {
+	keyID    string
+	keyIDOk  bool
+	key      []byte
+	status   string
+	statusOk bool
+}
+
+// signingSetOf returns the signing set a card commits. A legacy single-key card
+// commits its top-level key under the `bootstrap` keyId (§3.3); a `keys.signing`
+// that is present but not an array commits nothing.
+func signingSetOf(card map[string]interface{}) []signingSetEntry {
+	signing, present, usable := cardSigningEntries(card)
+	if !present {
+		return []signingSetEntry{{keyID: legacyBootstrapKeyID, keyIDOk: true, key: tryDecodeKey(card["publicKeyMultibase"]), status: "active", statusOk: true}}
+	}
+	if !usable {
+		return nil
+	}
+	out := make([]signingSetEntry, 0, len(signing))
+	for _, e := range signing {
+		em, ok := e.(map[string]interface{})
+		if !ok {
+			out = append(out, signingSetEntry{})
+			continue
+		}
+		kid, kidOk := em["keyId"].(string)
+		status, statusOk := em["status"].(string)
+		out = append(out, signingSetEntry{keyID: kid, keyIDOk: kidOk, key: tryDecodeKey(em["publicKeyMultibase"]), status: status, statusOk: statusOk})
+	}
+	return out
+}
+
+func committedAsSet(set []committedKey) []signingSetEntry {
+	out := make([]signingSetEntry, 0, len(set))
+	for _, e := range set {
+		out = append(out, signingSetEntry{keyID: e.keyID, keyIDOk: true, key: e.key, status: e.status, statusOk: true})
+	}
+	return out
+}
+
+func tryDecodeKey(v interface{}) []byte {
+	mb, ok := v.(string)
+	if !ok {
+		return nil
+	}
+	key, err := DecodePublicKeyMultibase(mb)
+	if err != nil {
+		return nil
+	}
+	return key
+}
+
+// sameSigningSet reports whether each entry of either set has a counterpart in
+// the other with the same keyId, byte-equal decoded key and equal status. An
+// entry that does not decode matches nothing.
+func sameSigningSet(a, b []signingSetEntry) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	return signingSetCovered(a, b) && signingSetCovered(b, a)
+}
+
+func signingSetCovered(from, into []signingSetEntry) bool {
+	for _, x := range from {
+		found := false
+		for _, y := range into {
+			if x.keyIDOk && y.keyIDOk && x.keyID == y.keyID &&
+				x.key != nil && y.key != nil && bytesEqualCT(x.key, y.key) &&
+				x.statusOk && y.statusOk && x.status == y.status {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
 }
 
 // ── Low-level primitives ──
