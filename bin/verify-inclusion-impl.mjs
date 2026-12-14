@@ -35,6 +35,7 @@ import canonicalize from "canonicalize";
 // that copy in step with the library's.
 import { parseSignedBodyBytes } from "./signed-body-gate.mjs";
 import { verifyStrictEd25519 } from "./ed25519-strict.mjs";
+import { base64urlDecode } from "./base64url.mjs";
 
 // ── arg parsing ──
 
@@ -107,13 +108,7 @@ Exit codes:
 `);
 }
 
-// ── encoding helpers (mirror src/crypto/ink.ts) ──
-
-function base64urlDecode(s) {
-  const padded = s.replace(/-/g, "+").replace(/_/g, "/") + "==".slice(0, (4 - (s.length % 4)) % 4);
-  const bin = Buffer.from(padded, "base64");
-  return new Uint8Array(bin.buffer, bin.byteOffset, bin.byteLength);
-}
+// ── encoding helpers ──
 
 function hexToBytes(hex) {
   const out = new Uint8Array(hex.length / 2);

@@ -220,7 +220,7 @@ func verifyCheckpointWith(signed string, s signerStrategy, expectedOrigin string
 		if lineOrigin != expectedOrigin {
 			continue
 		}
-		sig, err := base64.RawURLEncoding.DecodeString(sigB64)
+		sig, err := decodeBase64URL(sigB64)
 		if err != nil || len(sig) != ed25519.SignatureSize {
 			return CheckpointData{}, MultiKeyResult{}
 		}

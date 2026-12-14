@@ -2,7 +2,6 @@ package ink
 
 import (
 	"crypto/ed25519"
-	"encoding/base64"
 	"math"
 )
 
@@ -169,7 +168,7 @@ func verifyAuditQueryResponseSignatureWith(response map[string]interface{}, s si
 	if len(prefixed) > maxCanonicalBodyBytes {
 		return MultiKeyResult{}
 	}
-	sigBytes, err := base64.RawURLEncoding.DecodeString(sig)
+	sigBytes, err := decodeBase64URL(sig)
 	if err != nil {
 		return MultiKeyResult{}
 	}

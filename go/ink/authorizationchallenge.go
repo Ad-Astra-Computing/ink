@@ -266,7 +266,7 @@ func verifyChallengeSignature(obj map[string]interface{}, signature string, keys
 	if err != nil {
 		return false
 	}
-	sig, err := base64.RawURLEncoding.DecodeString(signature)
+	sig, err := decodeBase64URL(signature)
 	if err != nil || len(sig) != ed25519.SignatureSize {
 		return false
 	}

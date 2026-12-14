@@ -1,5 +1,6 @@
 import * as ed from "@noble/ed25519";
-import { base64urlDecode, jcsCanonicalize } from "./ink.js";
+import { jcsCanonicalize } from "./ink.js";
+import { base64urlEncode, base64urlDecode } from "./base64url.js";
 import { verifyStrictEd25519 } from "./ed25519-strict.js";
 import {
   AGENT_ID_KEY_PREFIXES,
@@ -835,10 +836,4 @@ function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
 
 function reject(reason: AgentCardVerifyReason): AgentCardVerifyResult {
   return { authenticated: false, rejected: true, reason, auditEvents: [] };
-}
-
-/** base64url no-padding, matching the encoder used across the crypto stack. */
-function base64urlEncode(bytes: Uint8Array): string {
-  const binString = Array.from(bytes, (b) => String.fromCharCode(b)).join("");
-  return btoa(binString).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }

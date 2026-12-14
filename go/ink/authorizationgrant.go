@@ -2,7 +2,6 @@ package ink
 
 import (
 	"crypto/ed25519"
-	"encoding/base64"
 )
 
 // authorizationGrantTopLevelKeys is the exact set of members an authorization
@@ -151,7 +150,7 @@ func VerifyAuthorizationGrant(raw []byte, issuerPublicKey []byte, ctx Authorizat
 	if err != nil {
 		return false, GrantReasonSchema
 	}
-	sig, err := base64.RawURLEncoding.DecodeString(signature)
+	sig, err := decodeBase64URL(signature)
 	if err != nil || len(sig) != ed25519.SignatureSize {
 		return false, GrantReasonSchema
 	}

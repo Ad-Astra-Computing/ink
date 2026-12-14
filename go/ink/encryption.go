@@ -116,7 +116,7 @@ func DecryptInkPayload(envelope map[string]any, recipientPrivKeyHex string, reci
 	if !ok || utf16Len(ephKeyStr) > 64 {
 		return nil, errDecrypt
 	}
-	ephPub, err := base64.RawURLEncoding.DecodeString(ephKeyStr)
+	ephPub, err := decodeBase64URL(ephKeyStr)
 	if err != nil || len(ephPub) != 32 {
 		return nil, errDecrypt
 	}
@@ -160,7 +160,7 @@ func DecryptInkPayload(envelope map[string]any, recipientPrivKeyHex string, reci
 	if !ok || utf16Len(nonceStr) > 32 {
 		return nil, errDecrypt
 	}
-	aesNonce, err := base64.RawURLEncoding.DecodeString(nonceStr)
+	aesNonce, err := decodeBase64URL(nonceStr)
 	if err != nil || len(aesNonce) != 12 {
 		return nil, errDecrypt
 	}
@@ -172,7 +172,7 @@ func DecryptInkPayload(envelope map[string]any, recipientPrivKeyHex string, reci
 	if !ok || utf16Len(ctStr) > 1_400_000 {
 		return nil, errDecrypt
 	}
-	ciphertextWithTag, err := base64.RawURLEncoding.DecodeString(ctStr)
+	ciphertextWithTag, err := decodeBase64URL(ctStr)
 	if err != nil {
 		return nil, errDecrypt
 	}

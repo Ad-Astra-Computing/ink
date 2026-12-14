@@ -2,7 +2,6 @@ package ink
 
 import (
 	"crypto/ed25519"
-	"encoding/base64"
 	"math"
 )
 
@@ -165,7 +164,7 @@ func VerifyDiscoveryQueryEnvelope(raw []byte, requesterPublicKey []byte, ctx Dis
 	if err != nil {
 		return false, DiscoveryQueryReasonSchema
 	}
-	sig, err := base64.RawURLEncoding.DecodeString(signature)
+	sig, err := decodeBase64URL(signature)
 	if err != nil || len(sig) != ed25519.SignatureSize {
 		return false, DiscoveryQueryReasonSchema
 	}

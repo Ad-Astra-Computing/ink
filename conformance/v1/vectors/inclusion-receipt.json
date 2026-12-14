@@ -510,6 +510,52 @@
       }
     },
     {
+      "caseId": "signature-crlf-rejects",
+      "description": "A serviceSignature with a CRLF inside it is not base64url and is rejected at the signature step. A decoder that skips line breaks would recover the valid signature bytes and accept it.",
+      "input": {
+        "receipt": {
+          "eventId": "evt-1",
+          "leafIndex": 1,
+          "treeSize": 4,
+          "rootHash": "af29b338fe8fb49e6dfccfb826b605d9fc4db9fb6b1b5f65d4b8717af8cde32f",
+          "timestamp": "2026-06-15T12:00:00.000Z",
+          "inclusionProof": [
+            "03f7a68e23dc6ec76d76e4c345fa64fedffb6f26ddd0233f952a02005cf62749",
+            "1a01d742673069afdd4ae9b6643939e94935869dcfb605bc71624469c2a54dd0"
+          ],
+          "serviceSignature": "_10wmxv3DiY1Xg7dn7aiyASpaNn9goteTliq_gcen4Y\r\nzcMXypHmTQrFpK7cMUIqYIcpMbeMMgXpmYWecySeWCQ"
+        },
+        "witnessPublicKeyHex": "22fec375ea0fe9d1b05996aac2485c17fafda30b7b6718c76e3169fa16c419c4"
+      },
+      "expect": {
+        "result": "reject",
+        "step": "signature"
+      }
+    },
+    {
+      "caseId": "signature-trailing-bits-rejects",
+      "description": "A serviceSignature whose final character carries non-zero unused bits decodes to the valid signature bytes but is not the canonical encoding, so it is rejected at the signature step.",
+      "input": {
+        "receipt": {
+          "eventId": "evt-1",
+          "leafIndex": 1,
+          "treeSize": 4,
+          "rootHash": "af29b338fe8fb49e6dfccfb826b605d9fc4db9fb6b1b5f65d4b8717af8cde32f",
+          "timestamp": "2026-06-15T12:00:00.000Z",
+          "inclusionProof": [
+            "03f7a68e23dc6ec76d76e4c345fa64fedffb6f26ddd0233f952a02005cf62749",
+            "1a01d742673069afdd4ae9b6643939e94935869dcfb605bc71624469c2a54dd0"
+          ],
+          "serviceSignature": "_10wmxv3DiY1Xg7dn7aiyASpaNn9goteTliq_gcen4YzcMXypHmTQrFpK7cMUIqYIcpMbeMMgXpmYWecySeWCR"
+        },
+        "witnessPublicKeyHex": "22fec375ea0fe9d1b05996aac2485c17fafda30b7b6718c76e3169fa16c419c4"
+      },
+      "expect": {
+        "result": "reject",
+        "step": "signature"
+      }
+    },
+    {
       "caseId": "event-bound-proof-accepts",
       "description": "Supplying the named event recomputes its leaf hash, binds event.id to the receipt, and walks the proof up to rootHash.",
       "input": {

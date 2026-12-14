@@ -45,7 +45,7 @@
       "spec": "specs/ink-agent-card-signature.md",
       "summary": "Self-authenticating Agent Card proof: the cardSignature proof, rotation-chain rooting by principal kind, head binding, the unsigned-card ratchet, and the continuity and rollback rules.",
       "caseCount": 65,
-      "sha256": "7b9ba55c83b0a06dea94c59b375d6a4d37f1c53dd521d07ac663e7077dd5e45c"
+      "sha256": "a8dd67e98e5bed9080a78fe758627121433e79ae2ae82818764747ebe151a37e"
     },
     {
       "id": "agent-card-signature-phase-c",
@@ -170,8 +170,8 @@
       "profile": "audit",
       "spec": "specs/ink-inclusion-receipt.md",
       "summary": "Composite inclusion-receipt verification.",
-      "caseCount": 39,
-      "sha256": "2be8699b9d047b6692c329902882ae12af99a00e9a4c7fd40b32164de2336ec0"
+      "caseCount": 41,
+      "sha256": "8be1cc2c8a162e98e18481d6e8c090c6de21888d7f8326268aa1e589cbb190a6"
     },
     {
       "id": "intent-vocabulary",
@@ -251,8 +251,8 @@
       "profile": "encryption",
       "spec": "specs/ink-payload-encryption.md",
       "summary": "ECIES payload decryption: X25519 + HKDF-SHA256 + AES-256-GCM with the AAD-bound outer envelope.",
-      "caseCount": 22,
-      "sha256": "c2dff822a7e296748f6c801be935cc0783d162d5316b5d0d09c5b4d8b194fb43"
+      "caseCount": 25,
+      "sha256": "3d9efa0c442428e194eb5970706802bbeb36a4ee0330fcaeae96dc6fe65f5526"
     },
     {
       "id": "principal-normalization",
@@ -287,8 +287,8 @@
       "profile": "base",
       "spec": "specs/ink-protocol.md",
       "summary": "Ed25519 verification over the canonical signature base.",
-      "caseCount": 18,
-      "sha256": "cf48cc78042632884fcd09c41ec2312394fb8ad0d8bf956d10f5ecd22b5f2e04"
+      "caseCount": 19,
+      "sha256": "5ba6e23f97c847988c2d80a3337915885f1cfdf68c2a5b53493c722b899cdcfd"
     },
     {
       "id": "signed-body-member-name",

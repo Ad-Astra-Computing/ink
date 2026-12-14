@@ -2,7 +2,6 @@ package ink
 
 import (
 	"crypto/ed25519"
-	"encoding/base64"
 )
 
 // VerifyAuditEventSignature verifies an audit event's agentSignature: a
@@ -68,7 +67,7 @@ func verifyAuditEventSignatureWith(event map[string]interface{}, s signerStrateg
 	if len(prefixed) > maxCanonicalBodyBytes {
 		return MultiKeyResult{}
 	}
-	sigBytes, err := base64.RawURLEncoding.DecodeString(sig)
+	sigBytes, err := decodeBase64URL(sig)
 	if err != nil {
 		return MultiKeyResult{}
 	}

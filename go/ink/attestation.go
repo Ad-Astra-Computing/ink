@@ -2,7 +2,6 @@ package ink
 
 import (
 	"crypto/ed25519"
-	"encoding/base64"
 	"regexp"
 )
 
@@ -130,7 +129,7 @@ func verifyAttestationWith(raw []byte, s signerStrategy, now string) (Attestatio
 	if err != nil {
 		return AttestationReasonSchema, MultiKeyResult{}
 	}
-	sig, err := base64.RawURLEncoding.DecodeString(signature)
+	sig, err := decodeBase64URL(signature)
 	if err != nil || len(sig) != ed25519.SignatureSize {
 		return AttestationReasonSchema, MultiKeyResult{}
 	}

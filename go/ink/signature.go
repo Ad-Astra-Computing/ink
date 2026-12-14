@@ -3,7 +3,6 @@ package ink
 import (
 	"bytes"
 	"crypto/ed25519"
-	"encoding/base64"
 	"errors"
 	"regexp"
 	"strings"
@@ -98,7 +97,7 @@ func VerifyInkSignature(in InkSignInput, signatureBase64url string, publicKey []
 	if err != nil {
 		return false
 	}
-	sig, err := base64.RawURLEncoding.DecodeString(signatureBase64url)
+	sig, err := decodeBase64URL(signatureBase64url)
 	if err != nil {
 		return false
 	}

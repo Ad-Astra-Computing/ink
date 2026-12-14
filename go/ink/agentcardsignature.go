@@ -2,7 +2,6 @@ package ink
 
 import (
 	"crypto/ed25519"
-	"encoding/base64"
 	"errors"
 	"math"
 	"strings"
@@ -659,7 +658,7 @@ func verifyOverCardDomain(domain string, obj map[string]interface{}, signature s
 		return false
 	}
 	prefixed := domain + canonical
-	sig, err := base64.RawURLEncoding.DecodeString(signature)
+	sig, err := decodeBase64URL(signature)
 	if err != nil {
 		return false
 	}

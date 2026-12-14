@@ -313,6 +313,69 @@
       }
     },
     {
+      "caseId": "ciphertext-crlf-rejects",
+      "description": "A ciphertext with a CRLF inside it is not base64url and rejects. A decoder that skips line breaks recovers the original bytes and would decrypt it.",
+      "input": {
+        "envelope": {
+          "protocol": "ink/0.1",
+          "type": "network.tulpa.encrypted",
+          "from": "did:web:sender.example.com",
+          "ephemeralKey": "r1KRD9VQFPMYact60H7cyQl0x3XkPcJz3AQ9Y5OcaUY",
+          "nonce": "t7XuD-6OQdjU-jEZ",
+          "ciphertext": "hdtJyaP_vY3LDWP7\r\nMYYFFEgoXCxgODe-NzbcjrVrV7zHN_kpzl6ra0wvyk0i1TrRUBXXS2mHeCs7604oT2PvinMejDb6s1NjyUEnf_rZJMlgdKPNJ_1uQHGJhRbgrFxc2sbu5TXtwnRTW00RhJ5ORSiOR98gOA561odMZ7LfCPIIkbntGW1y9Jp-3C6sDveCmnIzG6xxRtH2KA",
+          "timestamp": "2026-01-01T00:00:00.000Z",
+          "messageNonce": "01HENCRYPTNONCE0000000000AA"
+        },
+        "recipientPrivateKeyHex": "64e8a9e5fc8b6bb5be28a27888a0eb749322de2d4066a4e2ec4f0addc65359f3",
+        "recipientDid": "did:web:recipient.example.com"
+      },
+      "expect": {
+        "result": "reject"
+      }
+    },
+    {
+      "caseId": "ciphertext-trailing-bits-rejects",
+      "description": "A ciphertext whose final character carries non-zero unused bits decodes to the same bytes and the same tag, but it is not the canonical encoding and rejects. The ciphertext is not AAD-bound, so the encoding check is the only rule that refuses it.",
+      "input": {
+        "envelope": {
+          "protocol": "ink/0.1",
+          "type": "network.tulpa.encrypted",
+          "from": "did:web:sender.example.com",
+          "ephemeralKey": "r1KRD9VQFPMYact60H7cyQl0x3XkPcJz3AQ9Y5OcaUY",
+          "nonce": "t7XuD-6OQdjU-jEZ",
+          "ciphertext": "hdtJyaP_vY3LDWP7MYYFFEgoXCxgODe-NzbcjrVrV7zHN_kpzl6ra0wvyk0i1TrRUBXXS2mHeCs7604oT2PvinMejDb6s1NjyUEnf_rZJMlgdKPNJ_1uQHGJhRbgrFxc2sbu5TXtwnRTW00RhJ5ORSiOR98gOA561odMZ7LfCPIIkbntGW1y9Jp-3C6sDveCmnIzG6xxRtH2KB",
+          "timestamp": "2026-01-01T00:00:00.000Z",
+          "messageNonce": "01HENCRYPTNONCE0000000000AA"
+        },
+        "recipientPrivateKeyHex": "64e8a9e5fc8b6bb5be28a27888a0eb749322de2d4066a4e2ec4f0addc65359f3",
+        "recipientDid": "did:web:recipient.example.com"
+      },
+      "expect": {
+        "result": "reject"
+      }
+    },
+    {
+      "caseId": "ephemeral-key-trailing-bits-rejects",
+      "description": "An ephemeral key whose final character carries non-zero unused bits, bound into the AAD in that spelling by a non-conformant sealer. The ECDH and the tag both succeed, so the encoding check is the only rule that refuses it.",
+      "input": {
+        "envelope": {
+          "protocol": "ink/0.1",
+          "type": "network.tulpa.encrypted",
+          "from": "did:web:sender.example.com",
+          "ephemeralKey": "r1KRD9VQFPMYact60H7cyQl0x3XkPcJz3AQ9Y5OcaUZ",
+          "nonce": "t7XuD-6OQdjU-jEZ",
+          "ciphertext": "hdtJyaP_vY3LDWP7MYYFFEgoXCxgODe-NzbcjrVrV7zHN_kpzl6ra0wvyk0i1TrRUBXXS2mHeCs7604oT2PvinMejDb6s1NjyUEnf_rZJMlgdKPNJ_1uQHGJhRbgrFxc2sbu5TXtwnRTW00RhJ5ORSiOR98gOA561odMZ7LfCPIIkbntGW1y9Jp-rWSn1ceGTRZhCRbYSpApZw",
+          "timestamp": "2026-01-01T00:00:00.000Z",
+          "messageNonce": "01HENCRYPTNONCE0000000000AA"
+        },
+        "recipientPrivateKeyHex": "64e8a9e5fc8b6bb5be28a27888a0eb749322de2d4066a4e2ec4f0addc65359f3",
+        "recipientDid": "did:web:recipient.example.com"
+      },
+      "expect": {
+        "result": "reject"
+      }
+    },
+    {
       "caseId": "wrong-recipient-key",
       "description": "The wrong recipient private key derives a different AES key and fails the tag.",
       "input": {

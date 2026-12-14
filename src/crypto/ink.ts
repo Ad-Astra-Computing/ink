@@ -9,6 +9,7 @@ import { parseSignedBodyBytes } from "./parse-signed-body.js";
 import { verifyDetachedSignatureWithKeys, type MultiKeyVerifyResult } from "./multi-key-verify.js";
 import type { CandidateKey } from "../models/key-entry.js";
 import { verifyStrictEd25519 } from "./ed25519-strict.js";
+import { base64urlEncode, base64urlDecode } from "./base64url.js";
 
 // ── Encoding helpers ──
 
@@ -24,36 +25,6 @@ function toWebCryptoBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
 }
 
 const MAX_ENCODE_INPUT_BYTES = 2_000_000;
-
-function base64urlEncode(bytes: Uint8Array): string {
-  if (!(bytes instanceof Uint8Array)) {
-    throw new Error("base64urlEncode: input must be a Uint8Array");
-  }
-  if (bytes.length > MAX_ENCODE_INPUT_BYTES) {
-    throw new Error(`base64urlEncode: input exceeds maximum of ${MAX_ENCODE_INPUT_BYTES} bytes`);
-  }
-  const binString = Array.from(bytes, (b) => String.fromCharCode(b)).join("");
-  const base64 = btoa(binString);
-  return base64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-const MAX_BASE64URL_INPUT_LEN = 2_000_000;
-
-function base64urlDecode(str: string): Uint8Array {
-  if (typeof str !== "string") {
-    throw new Error("base64urlDecode: input must be a string");
-  }
-  if (str.length > MAX_BASE64URL_INPUT_LEN) {
-    throw new Error(`base64urlDecode: input exceeds maximum length of ${MAX_BASE64URL_INPUT_LEN}`);
-  }
-  if (!/^[A-Za-z0-9_-]*$/.test(str)) {
-    throw new Error("base64urlDecode: invalid base64url character");
-  }
-  const base64 = str.replace(/-/g, "+").replace(/_/g, "/");
-  const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
-  const binString = atob(padded);
-  return Uint8Array.from(binString, (c) => c.charCodeAt(0));
-}
 
 /** Defense-in-depth cap on hex input length. The longest legitimate input
  *  the package decodes is a 64-byte hex string (Ed25519 keypair concat); the
