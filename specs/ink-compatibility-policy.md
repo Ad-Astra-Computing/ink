@@ -208,6 +208,15 @@ alongside the existing `INK-Ed25519`). A second suite is introduced
 only additively and receiver-first (see §2.4). The one hard invariant: second-suite
 key material MUST NOT be placed in `keys.signing` or `keys.encryption` under major 1.
 
+The `suites` member is now populated by the experimental `encryption-pq` profile
+([`ink-payload-encryption-pq.md`](ink-payload-encryption-pq.md)), which advertises
+hybrid post-quantum encryption keys there under the rules of §2.4. On the encrypted
+envelope the outer member `suite` is reserved for suite dispatch: its presence
+selects a negotiated suite, and an envelope without it is a base envelope. The
+envelope member name `suite` MUST NOT be reused for any other purpose under
+major 1. A receiver that does not implement the profile ignores `suites` on the
+card as before.
+
 ### 3.4 Unknown Audit Event Types
 
 Audit chain processors MUST NOT break on unknown event types. Unknown events MUST be included in hash chain computation to preserve chain integrity.
