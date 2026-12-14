@@ -886,8 +886,8 @@
       }
     },
     {
-      "caseId": "base64url-noncanonical-trailing-bit-accept",
-      "description": "A signature whose final base64url character carries a non-canonical padding bit decodes to the identical 64-byte signature in both implementations and still verifies.",
+      "caseId": "base64url-noncanonical-trailing-bit-reject",
+      "description": "A signature whose final base64url character carries a non-zero padding bit decodes to the same 64 bytes as the valid one, but it is not the canonical encoding, so it is rejected as an invalid signature and never demoted to unsigned.",
       "input": {
         "card": {
           "protocol": "ink/0.1",
@@ -929,8 +929,8 @@
         }
       },
       "expect": {
-        "result": "accept",
-        "reason": "signed_authenticated"
+        "result": "reject",
+        "reason": "invalid_signature"
       }
     },
     {

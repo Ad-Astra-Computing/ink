@@ -313,19 +313,19 @@ The Vectors column of every row above names the `conformance/v1` categories whos
 | `agent-card-fetch` | `base` | 37 | none |
 | `agent-card-signature` | `base` | 65 | none |
 | `agent-card-signature-phase-c` | `staged` | 10 | none |
-| `attestation` | `evidence` | 34 | none |
+| `attestation` | `evidence` | 36 | none |
 | `audit-query-response` | `audit` | 27 | W9, W11, W15, W16 |
 | `authorization-chain` | `delegation` | 56 | none |
-| `authorization-grant` | `authorization` | 55 | none |
+| `authorization-grant` | `authorization` | 57 | none |
 | `authorization-header` | `base` | 23 | S3, S4, S5, ER1, ER2 |
 | `connection-payload` | `base` | 22 | none |
-| `discovery-query-envelope` | `discovery` | 33 | none |
+| `discovery-query-envelope` | `discovery` | 35 | none |
 | `encryption-required` | `encryption` | 12 | E5 |
 | `evidence-refusal` | `evidence` | 13 | none |
 | `first-contact-transcript` | `base` | 28 | none |
 | `handshake-message` | `containment` | 32 | H1, H2, H3, H4 |
 | `handshake-transport-signature` | `containment` | 9 | H5, H6 |
-| `inclusion-receipt` | `audit` | 39 | W5 |
+| `inclusion-receipt` | `audit` | 41 | W5 |
 | `intent-vocabulary` | `base` | 29 | ER7, ER8 |
 | `jcs-number` | `base` | 16 | S6 |
 | `jcs-string-safety` | `base` | 10 | S6 |
@@ -334,16 +334,16 @@ The Vectors column of every row above names the `conformance/v1` categories whos
 | `merkle-consistency` | `witness` | 19 | W4 |
 | `merkle-inclusion` | `witness` | 14 | W4 |
 | `merkle-leaf` | `audit` | 15 | W10 |
-| `payload-encryption` | `encryption` | 22 | E1, E2, E3, E4, E6 |
+| `payload-encryption` | `encryption` | 25 | E1, E2, E3, E4, E6 |
 | `principal-normalization` | `base` | 10 | S9 |
 | `private-hostname` | `base` | 58 | none |
 | `replay-freshness` | `base` | 18 | R1, R2, R3, R4, ER4, ER5, ER6e |
-| `signature-base` | `base` | 18 | S1, S2, S7, S8, ER3 |
+| `signature-base` | `base` | 19 | S1, S2, S7, S8, ER3 |
 | `signed-body-member-name` | `base` | 18 | none |
 | `signed-body-utf8` | `base` | 21 | none |
 | `timestamp-validity` | `base` | 25 | none |
 
-50 of 124 requirement rows cite at least one category; 19 of 35 categories are cited by at least one row; the corpus holds 991 cases.
+50 of 124 requirement rows cite at least one category; 19 of 35 categories are cited by at least one row; the corpus holds 1003 cases.
 <!-- END GENERATED checklist-vector-matrix -->
 
 ---

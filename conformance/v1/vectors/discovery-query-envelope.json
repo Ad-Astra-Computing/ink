@@ -233,6 +233,66 @@
       }
     },
     {
+      "caseId": "non-canonical-signature-rejects",
+      "description": "A signature in the right alphabet and length whose final character carries non-zero unused bits decodes to the valid bytes but is not the canonical encoding. It is rejected as a bad signature, not a malformed shape.",
+      "input": {
+        "audience": "did:web:directory.example",
+        "now": "2026-07-09T00:00:01.000Z",
+        "envelope": {
+          "protocol": "ink/0.1",
+          "type": "network.tulpa.discovery_query",
+          "from": "tulpa:z6MkgosDnsjFCTf73Ms7S4Nzwe78GD7Bzn94hTU462M4GirX",
+          "to": "did:web:directory.example",
+          "nonce": "conformance-discovery-nonce-1",
+          "timestamp": "2026-07-09T00:00:00.000Z",
+          "query": {
+            "tags": [
+              "go",
+              "typescript"
+            ],
+            "scope": "public",
+            "limit": 10
+          },
+          "signature": "WvmZcVIqP0Vut4jr3J9ufg0JxJEq6Wh5xO_7DNfESIAo5tUn9yO7Y7qmumIapOpmSntGHFUGf_zrM9TzMXMtBh"
+        },
+        "publicKeyHex": "22fec375ea0fe9d1b05996aac2485c17fafda30b7b6718c76e3169fa16c419c4"
+      },
+      "expect": {
+        "result": "reject",
+        "reason": "signature"
+      }
+    },
+    {
+      "caseId": "non-canonical-tampered-signature-rejects",
+      "description": "A tampered envelope whose signature also carries non-zero unused bits still rejects on the signature.",
+      "input": {
+        "audience": "did:web:directory.example",
+        "now": "2026-07-09T00:00:01.000Z",
+        "envelope": {
+          "protocol": "ink/0.1",
+          "type": "network.tulpa.discovery_query",
+          "from": "tulpa:z6MkgosDnsjFCTf73Ms7S4Nzwe78GD7Bzn94hTU462M4GirX",
+          "to": "did:web:directory.example",
+          "nonce": "conformance-discovery-nonce-1",
+          "timestamp": "2026-07-09T00:00:00.000Z",
+          "query": {
+            "tags": [
+              "rust",
+              "typescript"
+            ],
+            "scope": "public",
+            "limit": 10
+          },
+          "signature": "WvmZcVIqP0Vut4jr3J9ufg0JxJEq6Wh5xO_7DNfESIAo5tUn9yO7Y7qmumIapOpmSntGHFUGf_zrM9TzMXMtBh"
+        },
+        "publicKeyHex": "22fec375ea0fe9d1b05996aac2485c17fafda30b7b6718c76e3169fa16c419c4"
+      },
+      "expect": {
+        "result": "reject",
+        "reason": "signature"
+      }
+    },
+    {
       "caseId": "unknown-top-level-key-rejects",
       "description": "An unknown top-level field is rejected by the strict schema before verification.",
       "input": {

@@ -223,6 +223,16 @@ function writeSchema() {
 const ordBmpKey = "Ａ"; // U+FF21 FULLWIDTH LATIN CAPITAL LETTER A
 const ordAstralKey = "\u{1F511}"; // U+1F511 KEY, surrogate pair D83D DD11
 
+// A second spelling of a base64url string that decodes to the same bytes: the
+// lowest unused bit of the final character is set. Only a decoder that checks
+// for the canonical encoding tells the two apart, so every field that carries
+// one must reject it.
+const B64URL_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+function dirtyTrailingBits(s) {
+  if (s.length % 4 === 0) throw new Error("dirtyTrailingBits: a length that is 0 mod 4 has no unused bits");
+  return s.slice(0, -1) + B64URL_ALPHABET[B64URL_ALPHABET.indexOf(s[s.length - 1]) ^ 1];
+}
+
 // ── principal-normalization ────────────────────────────────────────────────
 vectorFile("principal-normalization", [
   {
@@ -583,6 +593,12 @@ vectorFile("signature-base", [
     caseId: "malformed-signature-rejects",
     description: "A signature that is not 86 base64url characters is rejected before any verification work.",
     input: { signInput, signature: signature.slice(0, 85) + "+", publicKeyHex },
+    expect: { result: "reject" },
+  },
+  {
+    caseId: "non-canonical-trailing-bits-rejects",
+    description: "A signature whose final character carries non-zero unused bits decodes to the same 64 bytes as the valid one but is a different string. Each signature has exactly one accepted spelling, so a verifier that decodes leniently and accepts this lets a third party re-spell a signature without the key.",
+    input: { signInput, signature: dirtyTrailingBits(signature), publicKeyHex },
     expect: { result: "reject" },
   },
   {
@@ -2153,6 +2169,8 @@ const RECEIPT_REJECT_STEP = {
   "event-missing-id-rejects": "proof",
   "leaf-index-ge-tree-size-rejects": "structure",
   "malformed-signature-rejects": "signature",
+  "signature-crlf-rejects": "signature",
+  "signature-trailing-bits-rejects": "signature",
   "negative-leaf-index-rejects": "structure",
   "non-integer-leaf-index-rejects": "structure",
   "null-event-rejects": "proof",
@@ -2206,6 +2224,8 @@ vectorFile("inclusion-receipt", [
   rcptReject("tampered-timestamp-rejects", "Changing timestamp after signing breaks the witness signature.", { receipt: { ...validReceipt, timestamp: "2026-06-15T13:00:00.000Z" }, ...wpk }),
   rcptReject("wrong-witness-key-rejects", "A valid signature checked against a different witness key is rejected.", { receipt: validReceipt, witnessPublicKeyHex: otherWitnessHex }),
   rcptReject("malformed-signature-rejects", "A serviceSignature that decodes to the wrong length is rejected.", { receipt: { ...validReceipt, serviceSignature: "AAAA" }, ...wpk }),
+  rcptReject("signature-crlf-rejects", "A serviceSignature with a CRLF inside it is not base64url and is rejected at the signature step. A decoder that skips line breaks would recover the valid signature bytes and accept it.", { receipt: { ...validReceipt, serviceSignature: `${validReceipt.serviceSignature.slice(0, 43)}\r\n${validReceipt.serviceSignature.slice(43)}` }, ...wpk }),
+  rcptReject("signature-trailing-bits-rejects", "A serviceSignature whose final character carries non-zero unused bits decodes to the valid signature bytes but is not the canonical encoding, so it is rejected at the signature step.", { receipt: { ...validReceipt, serviceSignature: dirtyTrailingBits(validReceipt.serviceSignature) }, ...wpk }),
   // proof-walk step (an event or eventHash is supplied; inclusionProof is not signed, so a tampered proof keeps the signature valid and isolates the walk)
   rcptAccept("event-bound-proof-accepts", "Supplying the named event recomputes its leaf hash, binds event.id to the receipt, and walks the proof up to rootHash.", { receipt: validReceipt, ...wpk, event: rcptEvents[rcptIdx] }),
   rcptReject("event-id-mismatch-rejects", "An event whose id differs from the receipt's eventId is rejected, even if its leaf would otherwise be in the tree.", { receipt: validReceipt, ...wpk, event: { ...rcptEvents[rcptIdx], id: "evt-9" } }),
@@ -3159,10 +3179,9 @@ vectorFile("agent-card-fetch", [
 
   // ── base64url non-canonical trailing bit. The final base64url character of an
   // 86-char Ed25519 signature carries 4 padding bits that MUST be zero for a
-  // canonical encoding. Both implementations decode the low bits leniently, so a
-  // padding-bit flip decodes to the identical 64-byte signature and still
-  // verifies. The vector pins that the two implementations agree (accept), so a
-  // future strict decoder on one side surfaces as a divergence here. ──
+  // canonical encoding. A padding-bit flip decodes to the identical 64-byte
+  // signature, so only the decoder's canonical-encoding check refuses it, and
+  // both implementations reject it as an invalid signature. ──
   const nonCanonSigned = (() => {
     const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
     const sig = noChainSigned.cardSignature.signature;
@@ -3349,7 +3368,7 @@ vectorFile("agent-card-fetch", [
     acsAccept("unsigned-first-contact-pre-1-0-accept", "An unsigned first-contact card from a non-key-derived principal, pre-1.0 profile, no cached card.", { card: unsignedDidweb, agentId: DIDWEB, options: { profile: "pre-1.0" } }, { reason: "unsigned_first_contact_accepted" }),
     acsAccept("chain-link-1-unknown-member-accept", "A rotation link carrying an unrecognised member (the reserved `algorithm`) verifies when the signature covers the WHOLE link minus `signature`, which is what makes that extension point additive. Link 1, so the root-candidate branch is the one exercised.", { card: unknownMemberLink1Accept, agentId: keyDerivedId, options: { profile: "1.0" } }, { reason: "signed_authenticated" }),
     acsAccept("chain-link-unknown-member-accept", "The same full-link coverage on a later link, whose signer is resolved from the prior link's committed set rather than from a root candidate.", { card: unknownMemberLink2Accept, agentId: keyDerivedId, options: { profile: "1.0" } }, { reason: "signed_authenticated" }),
-    acsAccept("base64url-noncanonical-trailing-bit-accept", "A signature whose final base64url character carries a non-canonical padding bit decodes to the identical 64-byte signature in both implementations and still verifies.", { card: nonCanonSigned, agentId: keyDerivedId, options: { profile: "pre-1.0" } }, { reason: "signed_authenticated" }),
+    acsReject("base64url-noncanonical-trailing-bit-reject", "A signature whose final base64url character carries a non-zero padding bit decodes to the same 64 bytes as the valid one, but it is not the canonical encoding, so it is rejected as an invalid signature and never demoted to unsigned.", { card: nonCanonSigned, agentId: keyDerivedId, options: { profile: "pre-1.0" } }, { reason: "invalid_signature" }),
     acsAccept("continuity-same-version-metadata-update-accept", "A WARM verifier accepts a card that changes only metadata at the cached keySetVersion, carrying the identical signing set.", { card: contMetadataUpdate, agentId: keyDerivedId, options: { profile: "1.0", cachedCard: contCached } }, { reason: "signed_authenticated" }),
     acsAccept("continuity-rotations-past-cached-version-accept", "A WARM verifier accepts two rotations past the cached keySetVersion: the first link newer than the cache is signed by the cached active key.", { card: contExtension, agentId: keyDerivedId, options: { profile: "1.0", cachedCard: contCached } }, { reason: "signed_authenticated" }),
     acsAccept("continuity-direct-signer-accept", "A WARM verifier accepts a compressed genesis chain above the cached keySetVersion when the card itself is signed by a key active in the cached set, though genesis is not in it.", { card: contDirectSigner, agentId: keyDerivedId, options: { profile: "1.0", cachedCard: contCached } }, { reason: "signed_authenticated" }),
@@ -3538,6 +3557,10 @@ async function sealUnbound(plaintext, senderDid, recipientPubHex, timestamp, mes
   const messageType = opts.messageType ?? "network.tulpa.encrypted";
   const recipientPub = hexToBytes(recipientPubHex);
   const ephPub = x25519.getPublicKey(opts.ephemeralPrivateKey);
+  // A deliberately non-conformant sealer may spell the ephemeral key some other
+  // way. The same string goes into the AAD and the envelope, so the tag still
+  // verifies and only the decoder's encoding check can refuse it.
+  const ephKeyStr = (opts.spellEphemeralKey ?? ((x) => x))(base64urlEncode(ephPub));
   const shared = x25519.getSharedSecret(opts.ephemeralPrivateKey, recipientPub);
   const hkdfKey = await crypto.subtle.importKey("raw", shared, "HKDF", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits(
@@ -3550,7 +3573,7 @@ async function sealUnbound(plaintext, senderDid, recipientPubHex, timestamp, mes
     type: messageType,
     from: senderDid,
     recipientKey: base64urlEncode(recipientPub),
-    ephemeralKey: base64urlEncode(ephPub),
+    ephemeralKey: ephKeyStr,
     nonce: base64urlEncode(opts.aesNonce),
     timestamp,
     messageNonce,
@@ -3564,7 +3587,7 @@ async function sealUnbound(plaintext, senderDid, recipientPubHex, timestamp, mes
     protocol: "ink/0.1",
     type: messageType,
     from: senderDid,
-    ephemeralKey: base64urlEncode(ephPub),
+    ephemeralKey: ephKeyStr,
     nonce: base64urlEncode(opts.aesNonce),
     ciphertext: base64urlEncode(ciphertextWithTag),
     timestamp,
@@ -3617,6 +3640,14 @@ async function sealUnbound(plaintext, senderDid, recipientPubHex, timestamp, mes
   // ephemeral key and AES nonce; the only rule it drops is the binding check.
   const innerMismatchPlain = { protocol: "ink/0.1", from: "did:web:other.example.com", to: recipientDid, intent: "ping" };
   const innerMismatchEnv = await sealUnbound(innerMismatchPlain, sender, recipientPubHex, ts, msgNonce, opts);
+
+  // The ephemeral key spelled with non-zero unused trailing bits and bound into
+  // the AAD in that spelling, so the GCM tag verifies and the encoding check is
+  // the only rule that refuses it.
+  const dirtyEphemeralEnv = await sealUnbound(plaintext, sender, recipientPubHex, ts, msgNonce, {
+    ...opts,
+    spellEphemeralKey: dirtyTrailingBits,
+  });
 
   // Vendor-neutral namespace (ink/0.4 dual-accept): the sender opts into
   // network.ink.encrypted. The type is AAD-bound, so this decrypts cleanly while
@@ -3734,6 +3765,24 @@ async function sealUnbound(plaintext, senderDid, recipientPubHex, timestamp, mes
       caseId: "tamper-ciphertext",
       description: "Flipping a ciphertext byte fails the GCM tag.",
       input: { envelope: tamper("ciphertext", flippedCipher), recipientPrivateKeyHex: recipientPrivHex },
+      expect: rej,
+    },
+    {
+      caseId: "ciphertext-crlf-rejects",
+      description: "A ciphertext with a CRLF inside it is not base64url and rejects. A decoder that skips line breaks recovers the original bytes and would decrypt it.",
+      input: { envelope: tamper("ciphertext", `${envelope.ciphertext.slice(0, 16)}\r\n${envelope.ciphertext.slice(16)}`), recipientPrivateKeyHex: recipientPrivHex, recipientDid },
+      expect: rej,
+    },
+    {
+      caseId: "ciphertext-trailing-bits-rejects",
+      description: "A ciphertext whose final character carries non-zero unused bits decodes to the same bytes and the same tag, but it is not the canonical encoding and rejects. The ciphertext is not AAD-bound, so the encoding check is the only rule that refuses it.",
+      input: { envelope: tamper("ciphertext", dirtyTrailingBits(envelope.ciphertext)), recipientPrivateKeyHex: recipientPrivHex, recipientDid },
+      expect: rej,
+    },
+    {
+      caseId: "ephemeral-key-trailing-bits-rejects",
+      description: "An ephemeral key whose final character carries non-zero unused bits, bound into the AAD in that spelling by a non-conformant sealer. The ECDH and the tag both succeed, so the encoding check is the only rule that refuses it.",
+      input: { envelope: dirtyEphemeralEnv, recipientPrivateKeyHex: recipientPrivHex, recipientDid },
       expect: rej,
     },
     {
@@ -4205,6 +4254,8 @@ async function sealUnbound(plaintext, senderDid, recipientPubHex, timestamp, mes
     dqe("tampered-tag-rejects", "Altering a query tag after signing invalidates the signature.", { envelope: { ...env, query: { ...env.query, tags: ["rust", "typescript"] } }, publicKeyHex }, "reject", "signature"),
     dqe("wrong-key-rejects", "Verifying against a different public key fails.", { envelope: env, publicKeyHex: otherPublicKeyHex }, "reject", "signature"),
     dqe("malformed-signature-rejects", "A signature that is not valid base64url of the right length is rejected.", { envelope: { ...env, signature: env.signature.slice(0, 85) + "+" }, publicKeyHex }, "reject", "schema"),
+    dqe("non-canonical-signature-rejects", "A signature in the right alphabet and length whose final character carries non-zero unused bits decodes to the valid bytes but is not the canonical encoding. It is rejected as a bad signature, not a malformed shape.", { envelope: { ...env, signature: dirtyTrailingBits(env.signature) }, publicKeyHex }, "reject", "signature"),
+    dqe("non-canonical-tampered-signature-rejects", "A tampered envelope whose signature also carries non-zero unused bits still rejects on the signature.", { envelope: { ...env, query: { ...env.query, tags: ["rust", "typescript"] }, signature: dirtyTrailingBits(env.signature) }, publicKeyHex }, "reject", "signature"),
     dqe("unknown-top-level-key-rejects", "An unknown top-level field is rejected by the strict schema before verification.", { envelope: { ...env, extra: 1 }, publicKeyHex }, "reject", "schema"),
     dqe("unknown-query-key-rejects", "An unknown field inside the query object is rejected by the strict schema.", { envelope: { ...env, query: { ...env.query, rank: "best" } }, publicKeyHex }, "reject", "schema"),
     dqe("over-limit-tags-rejects", "A query with more than 32 tags is out of profile and rejects.", { envelope: { ...env, query: { ...env.query, tags: Array.from({ length: 33 }, (_, i) => `t${i}`) } }, publicKeyHex }, "reject", "schema"),
@@ -4351,6 +4402,8 @@ async function sealUnbound(plaintext, senderDid, recipientPubHex, timestamp, mes
     rej("negative-caller-lifetime-rejects", "A negative caller-tightened maxLifetimeMs is a verifier input error that fails closed as schema, not a policy that admits every window, after the signature.", { grant, issuerPublicKeyHex: publicKeyHex, ...ctx, maxLifetimeMs: -1 }, "schema"),
     rej("invalid-issued-at-rejects", "A grant whose issuedAt is not a strict INK timestamp rejects.", { grant: { ...grant, issuedAt: "2026-07-11 12:00" }, issuerPublicKeyHex: publicKeyHex, ...ctx }, "schema"),
     rej("malformed-signature-rejects", "A signature that is not valid base64url of the right length is rejected.", { grant: { ...grant, signature: grant.signature.slice(0, 85) + "+" }, issuerPublicKeyHex: publicKeyHex, ...ctx }, "schema"),
+    rej("non-canonical-signature-rejects", "A signature in the right alphabet and length whose final character carries non-zero unused bits decodes to the valid bytes but is not the canonical encoding. It is rejected as a bad signature, not a malformed shape.", { grant: { ...grant, signature: dirtyTrailingBits(grant.signature) }, issuerPublicKeyHex: publicKeyHex, ...ctx }, "signature"),
+    rej("non-canonical-tampered-signature-rejects", "A tampered grant whose signature also carries non-zero unused bits still rejects on the signature.", { grant: { ...grant, scope: ["profile:read", "admin:all"], signature: dirtyTrailingBits(grant.signature) }, issuerPublicKeyHex: publicKeyHex, ...ctx }, "signature"),
     rej("missing-signature-rejects", "A grant with no signature field rejects.", { grant: (() => { const { signature, ...rest } = grant; return rest; })(), issuerPublicKeyHex: publicKeyHex, ...ctx }, "schema"),
     rej("short-grant-id-rejects", "A grantId shorter than 16 code units is out of profile and rejects.", { grant: { ...grant, grantId: "short" }, issuerPublicKeyHex: publicKeyHex, ...ctx }, "schema"),
     rej("invalid-now-rejects", "A verifier clock that is not a strict INK timestamp is a verifier input error and fails closed as schema, not a window verdict.", { grant, issuerPublicKeyHex: publicKeyHex, audience: ctx.audience, now: "not-a-timestamp" }, "schema"),
@@ -4990,6 +5043,8 @@ vectorFile("authorization-header", [
     rej("inverted-window-rejects", "An attestation whose expiresAt is not strictly after issuedAt is malformed.", { attestation: { ...attestation, expiresAt: attBase.issuedAt }, ...ctx }, "schema"),
     rej("invalid-issued-at-rejects", "An issuedAt that is not a strict INK timestamp rejects.", { attestation: { ...attestation, issuedAt: "2026-08-01 00:00" }, ...ctx }, "schema"),
     rej("malformed-signature-rejects", "A signature that is not 86 base64url characters rejects structurally.", { attestation: { ...attestation, signature: attestation.signature.slice(0, 85) + "+" }, ...ctx }, "schema"),
+    rej("non-canonical-signature-rejects", "A signature in the right alphabet and length whose final character carries non-zero unused bits decodes to the valid bytes but is not the canonical encoding. It is rejected as a bad signature, not a malformed shape.", { attestation: { ...attestation, signature: dirtyTrailingBits(attestation.signature) }, ...ctx }, "signature"),
+    rej("non-canonical-tampered-signature-rejects", "A tampered attestation whose signature also carries non-zero unused bits still rejects on the signature.", { attestation: { ...attestation, subject: "did:web:attacker.example", signature: dirtyTrailingBits(attestation.signature) }, ...ctx }, "signature"),
     rej("missing-signature-rejects", "An attestation with no signature member rejects.", { attestation: (() => { const { signature, ...rest } = attestation; return rest; })(), ...ctx }, "schema"),
     rej("expiry-upper-bound-rejects", "An attestation checked at exactly expiresAt is rejected (exclusive upper bound).", { attestation, issuerPublicKeyHex: publicKeyHex, now: attBase.expiresAt }, "expired"),
     rej("expired-rejects", "An attestation checked after expiresAt is rejected as expired.", { attestation, issuerPublicKeyHex: publicKeyHex, now: "2028-01-01T00:00:00.000Z" }, "expired"),

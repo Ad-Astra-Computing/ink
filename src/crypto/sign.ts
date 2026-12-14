@@ -3,6 +3,7 @@ import canonicalize from "canonicalize";
 import { hasUnpairedSurrogate } from "./surrogate.js";
 import { hasUnsafeObjectKey } from "./member-name.js";
 import { verifyStrictEd25519 } from "./ed25519-strict.js";
+import { base64urlEncode, base64urlDecode } from "./base64url.js";
 
 /** Same bounds used by the ink.ts verify paths. Kept in sync so a peer
  * cannot pick the "softer" sign.ts path to bypass the cap. */
@@ -322,19 +323,4 @@ export async function verifyMessage(
     // Malformed signature (invalid base64url, wrong byte length, bad key) — treat as invalid
     return false;
   }
-}
-
-/** Encode Uint8Array as base64url (no padding). */
-function base64urlEncode(bytes: Uint8Array): string {
-  const binString = Array.from(bytes, (b) => String.fromCharCode(b)).join("");
-  const base64 = btoa(binString);
-  return base64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-/** Decode base64url string to Uint8Array. */
-function base64urlDecode(str: string): Uint8Array {
-  const base64 = str.replace(/-/g, "+").replace(/_/g, "/");
-  const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
-  const binString = atob(padded);
-  return Uint8Array.from(binString, (c) => c.charCodeAt(0));
 }

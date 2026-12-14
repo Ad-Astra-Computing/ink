@@ -2,7 +2,6 @@ package ink
 
 import (
 	"crypto/ed25519"
-	"encoding/base64"
 )
 
 // authorizationGrantTopLevelKeys is the exact set of members an authorization
@@ -151,9 +150,11 @@ func VerifyAuthorizationGrant(raw []byte, issuerPublicKey []byte, ctx Authorizat
 	if err != nil {
 		return false, GrantReasonSchema
 	}
-	sig, err := base64.RawURLEncoding.DecodeString(signature)
+	// The shape already passed signatureRe, so a decode failure here is a
+	// non-canonical encoding, which TypeScript reports as a bad signature.
+	sig, err := decodeBase64URL(signature)
 	if err != nil || len(sig) != ed25519.SignatureSize {
-		return false, GrantReasonSchema
+		return false, GrantReasonSignature
 	}
 	if !ed25519.Verify(ed25519.PublicKey(issuerPublicKey), []byte("tulpa/sign\n"+canonical), sig) {
 		return false, GrantReasonSignature

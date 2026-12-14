@@ -178,6 +178,13 @@
       "replace": "const AAD_DOMAIN = \"\";"
     },
     {
+      "id": "seal-b64u-accepts-noncanonical",
+      "file": "conformance/v1/independent/seal.mjs",
+      "rule": "\u00a73.4: a base64url field has one spelling; non-zero unused trailing bits reject",
+      "find": "  if (toB64u(raw) !== s) return null;\n",
+      "replace": ""
+    },
+    {
       "id": "seal-hkdf-wrong-info",
       "file": "conformance/v1/independent/seal.mjs",
       "rule": "\u00a73.4: the AES key derives with info ink/0.1/encrypt",

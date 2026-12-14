@@ -2,7 +2,6 @@ package ink
 
 import (
 	"crypto/ed25519"
-	"encoding/base64"
 	"encoding/json"
 	"math"
 	"unicode/utf8"
@@ -276,7 +275,7 @@ func verifyReceiptSignatureWith(r InclusionReceipt, s signerStrategy, artifactMs
 		return MultiKeyResult{}
 	}
 	sigBase := "ink/audit-inclusion/v1\n" + canonical
-	sig, err := base64.RawURLEncoding.DecodeString(r.ServiceSignature)
+	sig, err := decodeBase64URL(r.ServiceSignature)
 	if err != nil {
 		return MultiKeyResult{}
 	}

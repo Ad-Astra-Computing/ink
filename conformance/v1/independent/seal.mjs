@@ -21,14 +21,18 @@ const AAD_DOMAIN = "ink/0.1:envelope\n";
 // decoder ignores characters it does not understand, so a permissive decode
 // accepts an envelope whose ciphertext carries bytes the grammar forbids. The
 // encoded length is capped BEFORE decoding (spec steps 3 and 6), so a hostile
-// field bounds work before it allocates anything.
+// field bounds work before it allocates anything. The decoded bytes must
+// re-encode to the input: Node also ignores non-zero unused bits in the last
+// character, and a field has exactly one accepted spelling.
+const toB64u = (buf) =>
+  buf.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 function b64u(s, maxEncoded) {
   if (typeof s !== "string" || s.length === 0 || s.length > maxEncoded) return null;
   if (!/^[A-Za-z0-9_-]+$/.test(s)) return null;
-  return Buffer.from(s.replace(/-/g, "+").replace(/_/g, "/"), "base64");
+  const raw = Buffer.from(s.replace(/-/g, "+").replace(/_/g, "/"), "base64");
+  if (toB64u(raw) !== s) return null;
+  return raw;
 }
-const toB64u = (buf) =>
-  buf.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
 // node:crypto speaks DER, not raw keys. These wrap a raw X25519 key in the
 // fixed PKCS#8 / SPKI prefixes for the 1110 (X25519) OID, which is mechanical

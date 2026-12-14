@@ -97,6 +97,14 @@ here. Pre-1.0 releases follow `0.Y.Z` semantics, see
   drops one. Auditability §7.3 now says a witness must leave out an event
   whose signature it cannot verify and must not sign over an id conflict.
   Client verification is unchanged.
+- Every base64url field (signatures, keys, nonces, ephemeral keys and
+  ciphertext) now has exactly one accepted spelling in TypeScript, Go and the
+  `verify-inclusion` CLI. The shared decoder refuses CR and LF, which Go used
+  to skip inside a receipt signature, a checkpoint signature line or an
+  encrypted envelope, and it refuses non-zero unused trailing bits, which
+  gave each signature sixteen spellings that hashed differently in a
+  delegation parent hash. The CLI no longer drops junk characters from a
+  signature before decoding it.
 - A checkpoint origin may now only contain characters a C2SP-aligned MUST
   allows: no C0 or C1 control character, no DEL, no `+` and no Unicode
   whitespace. The same grammar applies to a parsed checkpoint body's origin
