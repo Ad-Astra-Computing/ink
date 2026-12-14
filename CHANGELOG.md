@@ -116,6 +116,13 @@ here. Pre-1.0 releases follow `0.Y.Z` semantics, see
 
 ### Changes
 
+- The reference receiver's did:web resolver now asks for an identity
+  encoding and refuses a DID document or Agent Card served with any other
+  `Content-Encoding` before reading it, matching the guard 0.21.0 added to the
+  library for CVE-2026-111497. A host that compresses those responses by
+  default has to serve them uncompressed to this example. The docker receiver
+  pins its Node base image to 24.24.0 by digest, installs without lifecycle
+  scripts and now needs Node 24.22.1 or later.
 - The threat model opens with a dated security note on the December 2026 US
   government guidance on elliptic curves, which covers both of INK's
   primitives (Ed25519 and X25519). It quotes the official statements, describes
