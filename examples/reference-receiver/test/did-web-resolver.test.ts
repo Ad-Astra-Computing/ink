@@ -314,12 +314,15 @@ describe("resolveAgentCardForDidWeb", () => {
   describe("refuses a compressed response before reading it", () => {
     const DID_DOC_URL = "https://example.com/.well-known/did.json";
 
-    function trackedBody(bytes: Uint8Array, onRead: () => void): ReadableStream<Uint8Array> {
+    function trackedBody(bytes: Uint8Array, onRead: () => void, onCancel?: () => void): ReadableStream<Uint8Array> {
       return new ReadableStream<Uint8Array>({
         pull(controller) {
           onRead();
           controller.enqueue(bytes);
           controller.close();
+        },
+        cancel() {
+          onCancel?.();
         },
       }, { highWaterMark: 0 });
     }
@@ -328,6 +331,7 @@ describe("resolveAgentCardForDidWeb", () => {
       didDocEncoding?: string;
       cardEncoding?: string;
       onRead?: (url: string) => void;
+      onCancel?: (url: string) => void;
       seen?: Array<{ url: string; acceptEncoding: string | null }>;
     }) {
       const card = buildCard(DID);
@@ -335,17 +339,18 @@ describe("resolveAgentCardForDidWeb", () => {
         const u = String(url);
         opts.seen?.push({ url: u, acceptEncoding: new Headers(init?.headers).get("accept-encoding") });
         const read = () => opts.onRead?.(u);
+        const cancel = () => opts.onCancel?.(u);
         if (u === DID_DOC_URL) {
           const headers: Record<string, string> = { "content-type": "application/json" };
           if (opts.didDocEncoding !== undefined) headers["content-encoding"] = opts.didDocEncoding;
           const body = new TextEncoder().encode(JSON.stringify({ id: DID, service: [] }));
-          return new Response(trackedBody(body, read), { status: 200, headers });
+          return new Response(trackedBody(body, read, cancel), { status: 200, headers });
         }
         if (u === VERSIONED) {
           const headers: Record<string, string> = { "content-type": "application/json" };
           if (opts.cardEncoding !== undefined) headers["content-encoding"] = opts.cardEncoding;
           const body = new TextEncoder().encode(JSON.stringify(card));
-          return new Response(trackedBody(body, read), { status: 200, headers });
+          return new Response(trackedBody(body, read, cancel), { status: 200, headers });
         }
         return new Response("nope", { status: 404 });
       }) as typeof fetch;
@@ -366,6 +371,23 @@ describe("resolveAgentCardForDidWeb", () => {
       expect(result).toBeNull();
       expect(reads).toContain(DID_DOC_URL);
       expect(reads).not.toContain(VERSIONED);
+    });
+
+    it.each(["identity, br", "br, identity", "br,identity"])(
+      "refuses a multi-value Content-Encoding %s like the library does",
+      async (encoding) => {
+        const reads: string[] = [];
+        const fetcher = fetcherWith({ cardEncoding: encoding, onRead: (u) => reads.push(u) });
+        expect(await resolveAgentCardForDidWeb(DID, { fetcher })).toBeNull();
+        expect(reads).not.toContain(VERSIONED);
+      },
+    );
+
+    it("cancels the refused body instead of leaving it open", async () => {
+      const cancelled: string[] = [];
+      const fetcher = fetcherWith({ cardEncoding: "br", onCancel: (u) => cancelled.push(u) });
+      expect(await resolveAgentCardForDidWeb(DID, { fetcher })).toBeNull();
+      expect(cancelled).toEqual([VERSIONED]);
     });
 
     it("asks for an identity encoding on every request", async () => {
