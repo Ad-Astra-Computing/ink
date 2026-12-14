@@ -98,7 +98,7 @@ export interface InboundConfig {
   fetcher?: typeof fetch;
   /**
    * Nonce store. The OSS middleware fails closed if not supplied — we
-   * provide an in-memory ring buffer at the worker level. Production
+   * provide an in-memory bounded store at the worker level. Production
    * adopters should swap in a KV-backed store.
    */
   nonceStore: {

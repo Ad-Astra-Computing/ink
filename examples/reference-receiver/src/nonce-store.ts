@@ -9,8 +9,9 @@
  * inside the freshness window.
  *
  * Nonces stay until their acceptance interval has passed and only expired
- * entries are evicted. A store full of live entries throws, which
- * `verifyInkAuth` reports as `nonce_store_error`.
+ * entries are evicted. A store full of live entries throws, as does a wall
+ * clock reading behind the latest time the store has seen. `verifyInkAuth`
+ * reports either as `nonce_store_error`.
  */
 
 import { MAX_FUTURE_TIMESTAMP_MS, MAX_TIMESTAMP_AGE_MS } from "@adastracomputing/ink";
@@ -24,38 +25,43 @@ export class NonceStoreFullError extends Error {
   }
 }
 
+export class NonceStoreClockBehindError extends Error {
+  constructor() {
+    super("nonce store clock is behind its high-water mark");
+    this.name = "NonceStoreClockBehindError";
+  }
+}
+
 export interface InMemoryNonceStoreOpts {
   capacity?: number;
+  /** Wall-clock milliseconds. Injected for tests. */
   now?: () => number;
 }
 
 export class InMemoryNonceStore {
   private capacity: number;
   private now: () => number;
+  private high = 0;
   private expiry: Map<string, number>;
 
   constructor(opts: InMemoryNonceStoreOpts = {}) {
     this.capacity = Math.max(64, opts.capacity ?? 1024);
-    this.now = opts.now ?? Date.now;
+    this.now = opts.now ?? (() => Date.now());
     this.expiry = new Map();
   }
 
   get size(): number {
-    this.evictExpired(this.now());
+    this.tick();
     return this.expiry.size;
   }
 
   has(nonce: string): boolean {
-    this.evictExpired(this.now());
+    this.tick();
     return this.expiry.has(nonce);
   }
 
   add(nonce: string): void {
-    const now = this.now();
-    this.evictExpired(now);
-    if (this.expiry.has(nonce)) return;
-    if (this.expiry.size >= this.capacity) throw new NonceStoreFullError();
-    this.expiry.set(nonce, now + RETENTION_MS);
+    this.insert(nonce, this.tick());
   }
 
   /**
@@ -67,19 +73,30 @@ export class InMemoryNonceStore {
    * skew. A nonce already present returns false even when the store is full.
    */
   addIfAbsent(nonce: string): boolean {
-    this.evictExpired(this.now());
+    const now = this.tick();
     if (this.expiry.has(nonce)) return false;
-    this.add(nonce);
+    this.insert(nonce, now);
     return true;
   }
 
-  // Map iteration follows insertion order, so the walk stops at the first
-  // live entry. A clock that steps backwards can delay eviction but never
-  // drops a nonce early.
-  private evictExpired(now: number): void {
+  // Raise the high-water mark and evict against it, never a later time. A
+  // reading behind the mark means the clock stepped back, and an evicted
+  // nonce could look fresh again, so insert() admits nothing until it catches
+  // up.
+  private tick(): number {
+    const now = this.now();
+    if (now > this.high) this.high = now;
     for (const [nonce, exp] of this.expiry) {
-      if (now < exp) break;
+      if (this.high <= exp) break;
       this.expiry.delete(nonce);
     }
+    return now;
+  }
+
+  private insert(nonce: string, now: number): void {
+    if (this.expiry.has(nonce)) return;
+    if (now < this.high) throw new NonceStoreClockBehindError();
+    if (this.expiry.size >= this.capacity) throw new NonceStoreFullError();
+    this.expiry.set(nonce, now + RETENTION_MS);
   }
 }

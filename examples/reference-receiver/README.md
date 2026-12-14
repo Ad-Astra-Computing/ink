@@ -255,6 +255,12 @@ but the per-isolate store is not a substitute for a KV-backed nonce store for a
 production receiver. Adopters with non-test traffic should swap in a KV (or
 Durable Object) implementation.
 
+The store holds 4096 nonces. Each one stays for the five-minute freshness
+window plus the thirty-second future skew, and when every slot is still live
+the receiver refuses new requests with `nonce_store_error` rather than forget
+one. Raise the capacity in `src/index.ts` if real traffic can exceed that many
+accepted requests in five and a half minutes.
+
 ## Production status
 
 This receiver is the publicly-routable test target Ad Astra Computing operates
