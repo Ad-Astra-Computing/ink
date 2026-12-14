@@ -203,9 +203,16 @@ jobs:
     # arm: npm's trusted publisher authenticates the repo and workflow
     # identity, not the ref, so a dispatch-triggered publish would run
     # OIDC-authenticated `npm publish` from whatever ref was selected.
+    #
+    # The npm-release environment is what binds publishing to a release. Its
+    # deployment policy admits only v* and latest-v* tags and it needs an
+    # owner's approval, and npm's trusted publisher names this environment,
+    # so a run from any other ref or an edited copy of this file on a branch
+    # cannot get a publish token.
     if: github.event_name == 'push' && !startsWith(github.ref_name, 'latest-v')
     needs: [gauntlet]
     runs-on: ubuntu-latest
+    environment: npm-release
     permissions:
       id-token: write   # required for npm provenance (sigstore OIDC).
     steps:
@@ -256,12 +263,11 @@ jobs:
     # needs no stored npm credential. It carries the npm-release environment so
     # environment protection rules still gate every move of `latest`.
     #
-    # The real authorization boundary is who can push a tag, not this `if:`.
-    # npm's trusted publisher is scoped to this repository and this workflow
-    # file, so it authenticates any job here; keep tag protection rules on
-    # `latest-v*` in step with who may cut a release. The npm trusted-publisher
-    # environment setting must stay unset, or the publish job (which has no
-    # environment) would stop authenticating.
+    # The authorization boundary is the npm-release environment, not this
+    # `if:`. npm's trusted publisher names this repository, this workflow file
+    # and that environment, and both publish jobs run in it. The environment
+    # admits only v* and latest-v* tags and needs an owner's approval, and a
+    # tag ruleset limits who can create those tags.
     if: github.event_name == 'push' && startsWith(github.ref_name, 'latest-v')
     needs: [gauntlet]
     runs-on: ubuntu-latest
