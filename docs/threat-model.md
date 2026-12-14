@@ -9,6 +9,48 @@ structured internal review. Do not describe or adopt INK as "audited" or
 "hardened" on that basis (see [`../SECURITY.md`](../SECURITY.md) and
 [`maturity.md`](./maturity.md)).
 
+## Security note: elliptic-curve guidance, December 2026
+
+On 2026-12-02 the US Office of the National Cyber Director, NSA and CISA
+[said](https://www.whitehouse.gov/wp-content/uploads/2026/12/Encryption-Statement.pdf)
+that AI companies "have disclosed discoveries that impact the security of some
+cryptography currently in use", and assessed that these "do not present an
+immediate and widespread threat to that cryptography". The NSA guidance that
+followed lists elliptic curves other than P-384 and P-521, and EdDSA, among
+the algorithms to inventory and replace or harden. On 2026-12-05 Anthropic and
+OpenAI [said](https://openai.com/index/joint-statement-recent-advances-cryptography/)
+the weaknesses they found are in the underlying mathematics and do not affect
+NIST's post-quantum standards. Neither statement names an algorithm, and the
+methods have not been published.
+
+INK today signs with Ed25519 and encrypts payloads to X25519 keys, so this
+guidance covers both of its primitives. We do not know that either is broken,
+and nothing in this note should be read as saying so. If either turns out to
+be materially weaker than assumed, the risks are:
+
+- Encrypted payloads that an adversary records today could be decrypted later
+  without a quantum computer. Rotating encryption keys does not protect traffic
+  that was already captured.
+- Request signatures, Agent Card signatures and key rotation entries could be
+  forged. Key-derived agent identifiers are rooted in an Ed25519 genesis key,
+  so a forgery there reaches the identity itself.
+
+What we are doing: the next release is planned to add an experimental, opt-in
+hybrid post-quantum payload encryption suite (ML-KEM-1024 with P-384, through
+HPKE) negotiated through the reserved `suites` Agent Card member, and to start
+the move to hybrid ML-DSA signatures by letting an identity publish an ML-DSA
+key and log a link from its genesis key to it. Enforcing hybrid signatures
+follows in a later release. The SHA-256 witness log is not affected by this
+guidance.
+
+The new suite is opt-in, so shipping it does not end the exposure by itself.
+Operators should keep sensitive content out of confidential intents where they
+can until they have enabled hybrid encryption and confirmed their peers use
+it. They should also publish an ML-DSA key and log the identity link once the
+release that supports it is available. That prepares the identity for hybrid
+signatures but does not yet enforce them. This note will be updated as the
+statements above are clarified.
+
 ## Scope
 
 This model covers the current wire, `ink/0.2`, a backward-compatible minor over
@@ -389,8 +431,9 @@ HKDF-SHA256, AES-256-GCM and SHA-256 for hashing, the audit chain and the
 witness Merkle tree. The compatibility policy classifies a signing, encryption
 or hashing algorithm change as a major-version break, and the current wire runs
 a single suite with no second suite to negotiate (the additive negotiation seam
-described below is reserved but unpopulated). There is no post-quantum path and no
-hash-break path: if Ed25519 or X25519 falls to a quantum attack, or SHA-256 is
+described below is reserved but unpopulated). There is no post-quantum path yet (see
+the [security note](#security-note-elliptic-curve-guidance-december-2026) for
+the plan) and no hash-break path: if Ed25519 or X25519 falls to an attack, or SHA-256 is
 broken, there is no in-band way to migrate. The SHA-256 transparency log is the
 sharpest case, an append-only log has no story for rehashing history under a new
 function, so a hash break means a parallel per-suite log lineage and historical

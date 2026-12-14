@@ -39,6 +39,12 @@ here. Pre-1.0 releases follow `0.Y.Z` semantics, see
 
 ### Changes
 
+- The threat model opens with a dated security note on the December 2026 US
+  government guidance on elliptic curves, which covers both of INK's
+  primitives (Ed25519 and X25519). It quotes the official statements, describes
+  what INK would be exposed to if either curve is weaker than assumed and sets
+  out the post-quantum plan. It does not say either curve is broken.
+  SECURITY.md points to it.
 - Conformance vector `bad-intent-enum-rejects` (agent-card category) flipped
   from reject to accept and was renamed
   `unregistered-bare-intent-in-capabilities-accepts`, since an unrecognized
