@@ -406,8 +406,10 @@ A WARM verifier remains protected. The forged extension branches from a key that
 `revoked` in the cached authenticated card's set, so the continuity rule of this
 section, that the new signing key MUST be reachable from the cached `active`
 set, rejects the forged card. The distinction above survives only for warm
-verifiers. A fork forged from any historical key must pass through the cached
-`keySetVersion`, where the equal-version rule rejects it.
+verifiers. A fork forged from any historical key either passes through the cached
+`keySetVersion`, where the equal-version rule rejects it, or skips that
+version through a compressed genesis chain (§4.1), where the first link newer
+than the cache still has to be signed by a key the cache holds as `active`.
 
 A verifier MAY apply a stricter cold policy than this section describes, refusing
 a chain head it cannot corroborate rather than accepting the residual. That is a
