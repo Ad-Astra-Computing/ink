@@ -88,8 +88,15 @@ here. Pre-1.0 releases follow `0.Y.Z` semantics, see
   carries no events. `ink-witness-server` takes the keys from a new
   `-agent-keys` file (`Config.VerifyEventSignature` in the library);
   without it, submit still issues receipts but audit-query returns no
-  events. Auditability §7.3 now says a witness must leave out an event whose
-  signature it cannot verify. Client verification is unchanged.
+  events. The file maps each agent to one hex key or to a rotation-aware
+  list checked with `VerifyAuditEventSignatureWithKeys`, so history signed
+  by a retired key still verifies. Repeats of one event are returned once,
+  but two different verified events under one id are refused at submit with
+  `ErrEventIDConflict` (HTTP 409), and if a replayed log holds such a pair in
+  scope the query answers 409 unsigned instead of signing a response that
+  drops one. Auditability §7.3 now says a witness must leave out an event
+  whose signature it cannot verify and must not sign over an id conflict.
+  Client verification is unchanged.
 - A checkpoint origin may now only contain characters a C2SP-aligned MUST
   allows: no C0 or C1 control character, no DEL, no `+` and no Unicode
   whitespace. The same grammar applies to a parsed checkpoint body's origin

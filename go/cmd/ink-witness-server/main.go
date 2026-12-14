@@ -12,8 +12,8 @@
 // the bearer token in INK_WITNESS_SUBMIT_TOKEN, or pass -allow-unauthenticated to
 // run an open server for local testing.
 //
-// Pass -agent-keys with a JSON file mapping each agentId to its hex Ed25519
-// public key. Submit then refuses an event whose agentSignature does not verify,
+// Pass -agent-keys with a JSON file mapping each agentId to its Ed25519 keys
+// (see the README for the format). Submit then refuses an event whose agentSignature does not verify,
 // and audit-query returns only events that do. Without it, audit-query returns
 // no events.
 package main
@@ -32,7 +32,7 @@ func main() {
 	serviceDid := flag.String("service-did", "", "witness DID bound into an audit-query response, for example did:web:witness.example")
 	maxLeaves := flag.Int("max-leaves", 0, "cap on the tree size (0 selects the default)")
 	dataDir := flag.String("data-dir", "", "directory for the durable append-only record file; empty keeps the log in memory and a restart starts empty")
-	agentKeys := flag.String("agent-keys", "", "JSON file mapping agentId to hex ed25519 public key; required for audit-query to return events")
+	agentKeys := flag.String("agent-keys", "", "JSON file mapping agentId to its ed25519 keys; required for audit-query to return events")
 	allowUnauth := flag.Bool("allow-unauthenticated", false, "accept submit and audit-query without a bearer token (local testing only)")
 	flag.Parse()
 

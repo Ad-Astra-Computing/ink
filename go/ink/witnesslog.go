@@ -32,6 +32,9 @@ type WitnessLog struct {
 	// inclusion proofs, not only a Merkle proof over an opaque leaf.
 	leaves []string
 	events []map[string]interface{}
+	// ids maps each event id to the leaf indexes holding it, so Submit can find
+	// an earlier event under the same id without scanning the log.
+	ids map[string][]int
 	// persist is an optional durability sink. When set, it runs inside the append
 	// critical section, after the in-memory append but before the receipt is
 	// signed, so the record for a leaf is committed to durable storage in tree
@@ -87,7 +90,7 @@ func NewWitnessLog(origin string, witnessPrivateKey ed25519.PrivateKey) (*Witnes
 	// race the log's signing.
 	priv := make(ed25519.PrivateKey, len(witnessPrivateKey))
 	copy(priv, witnessPrivateKey)
-	return &WitnessLog{origin: origin, priv: priv}, nil
+	return &WitnessLog{origin: origin, priv: priv, ids: map[string][]int{}}, nil
 }
 
 // ErrCapacity is returned by Submit and SubmitWithCapacity when the log cannot
@@ -101,6 +104,13 @@ var ErrCapacity = errors.New("witness log is at capacity")
 // verifier is installed and the event's agentSignature does not verify against
 // the submitting agent's key. The log is unchanged.
 var ErrEventSignature = errors.New("event agentSignature does not verify")
+
+// ErrEventIDConflict means two different events that both verify share one id.
+// Submit returns it for the second such event and leaves the log unchanged.
+// AuditQueryResponse returns it, and signs nothing, when a log replayed from
+// before this check holds such a pair in scope, since a response that dropped
+// either one would be signed as complete when it is not.
+var ErrEventIDConflict = errors.New("a different verified event already has this id")
 
 // Submit appends the leaf hash of a raw audit event and returns a signed
 // inclusion receipt committing to the tree as it stands after the append. The
@@ -146,6 +156,29 @@ func (w *WitnessLog) SubmitWithCapacity(rawEvent []byte, timestamp string, maxLe
 	}
 
 	w.mu.Lock()
+	// Refuse an event whose id already names a different event that verifies.
+	// The verifier runs outside the lock, so loop until no unchecked earlier
+	// holder of the id remains; an identical resubmission is not a conflict.
+	for checked := 0; verify != nil; {
+		prior := w.ids[eventID]
+		if checked == len(prior) {
+			break
+		}
+		var others []map[string]interface{}
+		for _, j := range prior[checked:] {
+			if w.leaves[j] != leafHash {
+				others = append(others, w.events[j])
+			}
+		}
+		checked = len(prior)
+		w.mu.Unlock()
+		for _, ev := range others {
+			if safeVerifyEventSignature(verify, ev) {
+				return InclusionReceipt{}, ErrEventIDConflict
+			}
+		}
+		w.mu.Lock()
+	}
 	if len(w.leaves) >= maxSafeInteger || (maxLeaves > 0 && len(w.leaves) >= maxLeaves) {
 		w.mu.Unlock()
 		return InclusionReceipt{}, ErrCapacity
@@ -153,6 +186,7 @@ func (w *WitnessLog) SubmitWithCapacity(rawEvent []byte, timestamp string, maxLe
 	index := len(w.leaves)
 	w.leaves = append(w.leaves, leafHash)
 	w.events = append(w.events, obj)
+	w.ids[eventID] = append(w.ids[eventID], index)
 	// Commit the durable record for this leaf inside the critical section, before
 	// the receipt is signed and before the lock is released. This is the security
 	// ordering: the record for leaf index is on stable storage in the same order
@@ -163,6 +197,11 @@ func (w *WitnessLog) SubmitWithCapacity(rawEvent []byte, timestamp string, maxLe
 		if err := w.persist(rawEvent, timestamp, index); err != nil {
 			w.leaves = w.leaves[:index]
 			w.events = w.events[:index]
+			if held := w.ids[eventID]; len(held) > 1 {
+				w.ids[eventID] = held[:len(held)-1]
+			} else {
+				delete(w.ids, eventID)
+			}
 			w.mu.Unlock()
 			return InclusionReceipt{}, err
 		}
@@ -211,6 +250,7 @@ func (w *WitnessLog) ReplayAppend(rawEvent []byte, timestamp string, maxLeaves i
 	if len(w.leaves) >= maxSafeInteger || (maxLeaves > 0 && len(w.leaves) >= maxLeaves) {
 		return ErrCapacity
 	}
+	w.ids[eventID] = append(w.ids[eventID], len(w.leaves))
 	w.leaves = append(w.leaves, leafHash)
 	w.events = append(w.events, obj)
 	return nil
@@ -267,8 +307,9 @@ func (w *WitnessLog) ConsistencyProof(first, second int) ([]string, error) {
 // current tree, returning each retained event within the (messageID, requester)
 // scope, together with its inclusion proof, that can form a valid response. An
 // in-scope event whose agentSignature fails the installed event verifier, or a
-// repeat of an id already returned, is skipped so a junk or duplicate submission
-// cannot fail the whole query. With no verifier installed no event can be
+// repeat of an event already returned, is skipped so a junk or duplicate
+// submission cannot fail the whole query. Two different verified events in scope
+// under one id fail the query with ErrEventIDConflict and nothing is signed. With no verifier installed no event can be
 // checked, so the response carries none. Skipped events keep their leaves: the
 // tree head and every inclusion proof are unchanged. serviceDid is the witness
 // identity bound into the response envelope; timestamp is the response timestamp. The result verifies with
@@ -295,24 +336,31 @@ func (w *WitnessLog) AuditQueryResponse(serviceDid, requester, messageID, timest
 
 	selectedEvents := []interface{}{}
 	proofs := []interface{}{}
-	seen := map[string]bool{}
+	leafByID := map[string]string{}
 	for i, ev := range events {
 		if !eventInScope(ev, messageID, requester) {
 			continue
 		}
 		// The verifier rejects a whole response over one bad signature or repeated
-		// id, so skip those events rather than let one submission deny the scope.
-		// The signature is checked here as well as at Submit because events
-		// replayed from storage, or taken before a verifier was set, never passed it.
+		// id, so skip a failing event or an exact repeat rather than let one
+		// submission deny the scope. The signature is checked here as well as at
+		// Submit because events replayed from storage never passed it.
 		id, _ := ev["id"].(string)
 		sig, _ := ev["agentSignature"].(string)
-		if id == "" || sig == "" || seen[id] {
+		if id == "" || sig == "" {
+			continue
+		}
+		prev, dup := leafByID[id]
+		if dup && prev == leaves[i] {
 			continue
 		}
 		if verify == nil || !safeVerifyEventSignature(verify, ev) {
 			continue
 		}
-		seen[id] = true
+		if dup {
+			return nil, ErrEventIDConflict
+		}
+		leafByID[id] = leaves[i]
 		proof, err := InclusionProof(leaves, i)
 		if err != nil {
 			return nil, err

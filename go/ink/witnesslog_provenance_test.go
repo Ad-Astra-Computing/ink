@@ -5,7 +5,9 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
+	"sync"
 	"testing"
 )
 
@@ -218,5 +220,160 @@ func TestWitnessLogQueryWithoutVerifierReturnsNoEvents(t *testing.T) {
 	}
 	if ts := int(response["treeSize"].(float64)); ts != 2 {
 		t.Errorf("treeSize = %d, want 2", ts)
+	}
+}
+
+// signedAuditEventNote is signedAuditEvent with a note field, so two events can
+// share an id while differing in content.
+func signedAuditEventNote(t *testing.T, id, agent, agentID, counterpartyID, note string) []byte {
+	t.Helper()
+	priv, _ := provAgentKey(agent)
+	m := map[string]interface{}{
+		"id":             id,
+		"type":           "connection_request",
+		"messageId":      provMessageID,
+		"agentId":        agentID,
+		"counterpartyId": counterpartyID,
+		"timestamp":      testLogTimestamp,
+		"note":           note,
+	}
+	m["agentSignature"] = signAuditEvent(t, priv, m)
+	b, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func TestWitnessLogRefusesConflictingIDAtAdmission(t *testing.T) {
+	log, pub := newTestLog(t)
+	log.SetEventVerifier(provVerifier(provKeys()))
+	first := signedAuditEventNote(t, "evt-1", "alice", provAlice, provBob, "a")
+	if _, err := log.Submit(first, testLogTimestamp); err != nil {
+		t.Fatalf("first submit: %v", err)
+	}
+	conflict := signedAuditEventNote(t, "evt-1", "bob", provBob, provAlice, "b")
+	if _, err := log.Submit(conflict, testLogTimestamp); !errors.Is(err, ErrEventIDConflict) {
+		t.Fatalf("conflicting submit err = %v, want ErrEventIDConflict", err)
+	}
+	if log.Size() != 1 {
+		t.Fatalf("conflicting submit grew the log: size %d", log.Size())
+	}
+	// An identical resubmission is a retry, not a conflict: it is appended and
+	// the query still returns the event once.
+	if _, err := log.Submit(first, testLogTimestamp); err != nil {
+		t.Fatalf("identical resubmission: %v", err)
+	}
+	if log.Size() != 2 {
+		t.Fatalf("size = %d, want 2", log.Size())
+	}
+	if ids := provEventIDs(provQueryVerifies(t, log, pub)); !reflect.DeepEqual(ids, []string{"evt-1"}) {
+		t.Errorf("returned events %v, want [evt-1]", ids)
+	}
+}
+
+// TestWitnessLogUnverifiedEventDoesNotClaimID shows a junk event cannot reserve
+// an id: only an event that verifies counts as a prior holder.
+func TestWitnessLogUnverifiedEventDoesNotClaimID(t *testing.T) {
+	log, pub := newTestLog(t)
+	if err := log.ReplayAppend([]byte(`{"id":"evt-1","messageId":"msg-1","agentId":"did:web:mallory.example","counterpartyId":"did:web:alice.example","agentSignature":"x"}`), testLogTimestamp, 0); err != nil {
+		t.Fatal(err)
+	}
+	log.SetEventVerifier(provVerifier(provKeys()))
+	if _, err := log.Submit(signedAuditEventNote(t, "evt-1", "alice", provAlice, provBob, "a"), testLogTimestamp); err != nil {
+		t.Fatalf("legitimate submit after junk with the same id: %v", err)
+	}
+	if ids := provEventIDs(provQueryVerifies(t, log, pub)); !reflect.DeepEqual(ids, []string{"evt-1"}) {
+		t.Errorf("returned events %v, want [evt-1]", ids)
+	}
+}
+
+// TestWitnessLogQueryRefusesReplayedIDConflict covers a log written before
+// admission checks that holds two different verified events under one id. The
+// query must not sign a response that claims to be complete.
+func TestWitnessLogQueryRefusesReplayedIDConflict(t *testing.T) {
+	log, _ := newTestLog(t)
+	for i, raw := range [][]byte{
+		signedAuditEventNote(t, "evt-1", "alice", provAlice, provBob, "a"),
+		signedAuditEventNote(t, "evt-1", "bob", provBob, provAlice, "b"),
+	} {
+		if err := log.ReplayAppend(raw, testLogTimestamp, 0); err != nil {
+			t.Fatalf("replay %d: %v", i, err)
+		}
+	}
+	log.SetEventVerifier(provVerifier(provKeys()))
+	if _, err := log.AuditQueryResponse(provServiceDid, provAlice, provMessageID, testLogTimestamp); !errors.Is(err, ErrEventIDConflict) {
+		t.Errorf("query over a conflicting id err = %v, want ErrEventIDConflict", err)
+	}
+	if _, err := log.Checkpoint(); err != nil {
+		t.Errorf("checkpoint after conflict: %v", err)
+	}
+}
+
+func TestWitnessLogQueryVerifierPanicFailsClosed(t *testing.T) {
+	log, pub := newTestLog(t)
+	for i, raw := range [][]byte{
+		signedAuditEventNote(t, "evt-1", "alice", provAlice, provBob, "a"),
+		signedAuditEventNote(t, "evt-2", "bob", provBob, provAlice, "b"),
+	} {
+		if err := log.ReplayAppend(raw, testLogTimestamp, 0); err != nil {
+			t.Fatalf("replay %d: %v", i, err)
+		}
+	}
+	inner := provVerifier(provKeys())
+	log.SetEventVerifier(func(ev map[string]interface{}) bool {
+		if ev["id"] == "evt-2" {
+			panic("resolver blew up")
+		}
+		return inner(ev)
+	})
+	if ids := provEventIDs(provQueryVerifies(t, log, pub)); !reflect.DeepEqual(ids, []string{"evt-1"}) {
+		t.Errorf("returned events %v, want [evt-1]", ids)
+	}
+}
+
+// TestWitnessLogConcurrentSubmitAndQuery runs submits and queries together so
+// the race detector sees the verifier and id index paths.
+func TestWitnessLogConcurrentSubmitAndQuery(t *testing.T) {
+	log, pub := newTestLog(t)
+	log.SetEventVerifier(provVerifier(provKeys()))
+	const n = 20
+	raws := make([][]byte, n)
+	for i := range raws {
+		raws[i] = signedAuditEventNote(t, fmt.Sprintf("evt-%d", i), "alice", provAlice, provBob, "n")
+	}
+	var wg sync.WaitGroup
+	errs := make(chan error, 2*n)
+	for i := 0; i < n; i++ {
+		wg.Add(2)
+		go func(i int) {
+			defer wg.Done()
+			if _, err := log.Submit(raws[i], testLogTimestamp); err != nil {
+				errs <- err
+			}
+		}(i)
+		go func() {
+			defer wg.Done()
+			resp, err := log.AuditQueryResponse(provServiceDid, provAlice, provMessageID, testLogTimestamp)
+			if err != nil {
+				errs <- err
+				return
+			}
+			if !VerifyInkAuditQueryResponse(resp, pub, AuditQueryVerifyOptions{
+				ExpectedRequester:    provAlice,
+				ExpectedMessageID:    provMessageID,
+				VerifyEventSignature: provVerifier(provKeys()),
+			}) {
+				errs <- errors.New("concurrent query did not verify")
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Error(err)
+	}
+	if ids := provEventIDs(provQueryVerifies(t, log, pub)); len(ids) != n {
+		t.Errorf("returned %d events, want %d", len(ids), n)
 	}
 }
