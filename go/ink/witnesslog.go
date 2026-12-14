@@ -42,6 +42,19 @@ type WitnessLog struct {
 	// tree. The library itself performs no file IO: the sink is injected by the
 	// caller, and the nil case is the original in-memory path with no added cost.
 	persist func(rawEvent []byte, timestamp string, index int) error
+	// verifyEvent is the per-event agent-signature check; see SetEventVerifier.
+	verifyEvent func(event map[string]interface{}) bool
+}
+
+// SetEventVerifier installs the check AuditQueryVerifyOptions.VerifyEventSignature
+// runs, a panic counting as failure. Submit refuses a failing event with
+// ErrEventSignature. ReplayAppend skips it so a durable log rebuilds the same
+// tree; AuditQueryResponse leaves out any retained event that fails it. Call it
+// before the log serves requests.
+func (w *WitnessLog) SetEventVerifier(verify func(event map[string]interface{}) bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.verifyEvent = verify
 }
 
 // SetPersist installs a durability sink that is invoked for every accepted leaf
@@ -84,6 +97,11 @@ func NewWitnessLog(origin string, witnessPrivateKey ed25519.PrivateKey) (*Witnes
 // malformed event.
 var ErrCapacity = errors.New("witness log is at capacity")
 
+// ErrEventSignature is returned by Submit and SubmitWithCapacity when an event
+// verifier is installed and the event's agentSignature does not verify against
+// the submitting agent's key. The log is unchanged.
+var ErrEventSignature = errors.New("event agentSignature does not verify")
+
 // Submit appends the leaf hash of a raw audit event and returns a signed
 // inclusion receipt committing to the tree as it stands after the append. The
 // raw event is parsed through ParseSignedBody, so invalid UTF-8 or a lone
@@ -119,6 +137,12 @@ func (w *WitnessLog) SubmitWithCapacity(rawEvent []byte, timestamp string, maxLe
 	leafHash, ok := ComputeAuditMerkleLeafHash(obj)
 	if !ok {
 		return InclusionReceipt{}, errors.New("event could not be hashed into a leaf")
+	}
+	w.mu.Lock()
+	verify := w.verifyEvent
+	w.mu.Unlock()
+	if verify != nil && !safeVerifyEventSignature(verify, obj) {
+		return InclusionReceipt{}, ErrEventSignature
 	}
 
 	w.mu.Lock()
@@ -242,10 +266,12 @@ func (w *WitnessLog) ConsistencyProof(first, second int) ([]string, error) {
 // AuditQueryResponse builds and witness-signs an audit-query response over the
 // current tree, returning each retained event within the (messageID, requester)
 // scope, together with its inclusion proof, that can form a valid response. An
-// in-scope event without a non-empty agentSignature, or a repeat of an id already
-// returned, is skipped so a malformed or duplicate submission cannot fail the
-// whole query. serviceDid is the witness identity bound into the response
-// envelope; timestamp is the response timestamp. The result verifies with
+// in-scope event whose agentSignature fails the installed event verifier, or a
+// repeat of an id already returned, is skipped so a junk or duplicate submission
+// cannot fail the whole query. With no verifier installed no event can be
+// checked, so the response carries none. Skipped events keep their leaves: the
+// tree head and every inclusion proof are unchanged. serviceDid is the witness
+// identity bound into the response envelope; timestamp is the response timestamp. The result verifies with
 // VerifyInkAuditQueryResponse against the witness public key, the same requester,
 // and the same messageID. An empty result is a valid response over the current
 // tree with no events.
@@ -259,6 +285,7 @@ func (w *WitnessLog) AuditQueryResponse(serviceDid, requester, messageID, timest
 	n := len(w.leaves)
 	leaves := w.leaves[:n:n]
 	events := w.events[:n:n]
+	verify := w.verifyEvent
 	w.mu.Unlock()
 
 	root, err := MerkleTreeHead(leaves)
@@ -273,15 +300,16 @@ func (w *WitnessLog) AuditQueryResponse(serviceDid, requester, messageID, timest
 		if !eventInScope(ev, messageID, requester) {
 			continue
 		}
-		// Only include an event that can be part of a valid signed response: a
-		// non-empty id and agentSignature (the signer and verifier both require the
-		// signature) and an id not already returned (the verifier rejects duplicate
-		// event ids). Skipping a malformed or duplicate retained event returns the
-		// valid events in scope instead of failing the whole query, so one bad or
-		// repeated submission cannot deny an audit query for the scope.
+		// The verifier rejects a whole response over one bad signature or repeated
+		// id, so skip those events rather than let one submission deny the scope.
+		// The signature is checked here as well as at Submit because events
+		// replayed from storage, or taken before a verifier was set, never passed it.
 		id, _ := ev["id"].(string)
 		sig, _ := ev["agentSignature"].(string)
 		if id == "" || sig == "" || seen[id] {
+			continue
+		}
+		if verify == nil || !safeVerifyEventSignature(verify, ev) {
 			continue
 		}
 		seen[id] = true

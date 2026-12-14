@@ -16,7 +16,8 @@
 // Status mapping:
 //
 //	200  success (a signed receipt, a checkpoint, or a proof)
-//	400  bad input (malformed event, bad query parameter, impossible proof)
+//	400  bad input (malformed event, an agentSignature that does not verify,
+//	     bad query parameter, impossible proof)
 //	401  submit or audit-query without a valid bearer token
 //	404  unknown route
 //	405  known route, wrong method
@@ -36,6 +37,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strconv"
 	"time"
@@ -92,6 +94,11 @@ type Config struct {
 	// receipt never attests to an event a crash could lose. The replayed leaf count
 	// is bounded by MaxLeaves, so a log file larger than the bound refuses to start.
 	DataDir string
+	// VerifyEventSignature checks an event's agentSignature against its agent's
+	// keys. Submit refuses a failing event with 400 and audit-query leaves out any
+	// stored event that fails, replayed ones included. When nil, audit-query
+	// returns no events. AgentKeyVerifier builds one from a static key map.
+	VerifyEventSignature func(event map[string]interface{}) bool
 	// syncForTest, when set, replaces the store's fsync. It exists only so a test
 	// can observe that the fsync happens before the receipt is signed or inject a
 	// durability failure; production leaves it nil.
@@ -160,6 +167,11 @@ func NewWithCloser(cfg Config) (http.Handler, io.Closer, error) {
 		}
 		closer = store
 	}
+	// Installed after replay, so a record file written before admission checks
+	// still rebuilds the same tree; the log filters such events at query time.
+	if cfg.VerifyEventSignature != nil {
+		log.SetEventVerifier(cfg.VerifyEventSignature)
+	}
 
 	s := &server{
 		log:        log,
@@ -215,6 +227,53 @@ func openDurableLog(log *ink.WitnessLog, dataDir string, maxLeaves int, syncForT
 		return nil
 	})
 	return store, nil
+}
+
+// AgentKeyVerifier returns an event verifier that looks up the event's agentId
+// in keys and checks agentSignature with ink.VerifyAuditEventSignature. It fails
+// closed: a missing, empty or non-string agentId, or an agent with no key,
+// does not verify.
+func AgentKeyVerifier(keys map[string]ed25519.PublicKey) func(map[string]interface{}) bool {
+	own := make(map[string]ed25519.PublicKey, len(keys))
+	for id, k := range keys {
+		own[id] = append(ed25519.PublicKey(nil), k...)
+	}
+	return func(event map[string]interface{}) bool {
+		agentID, ok := event["agentId"].(string)
+		if !ok || agentID == "" {
+			return false
+		}
+		key, ok := own[agentID]
+		if !ok {
+			return false
+		}
+		return ink.VerifyAuditEventSignature(event, key)
+	}
+}
+
+// LoadAgentKeys reads a JSON object mapping each agentId to its hex-encoded
+// Ed25519 public key, for use with AgentKeyVerifier.
+func LoadAgentKeys(path string) (map[string]ed25519.PublicKey, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var raw map[string]string
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return nil, fmt.Errorf("agent keys must be a JSON object of agentId to hex key: %w", err)
+	}
+	keys := make(map[string]ed25519.PublicKey, len(raw))
+	for id, keyHex := range raw {
+		if id == "" {
+			return nil, errors.New("agent keys: empty agentId")
+		}
+		key, err := hex.DecodeString(keyHex)
+		if err != nil || len(key) != ed25519.PublicKeySize {
+			return nil, fmt.Errorf("agent keys: %q is not a hex %d-byte ed25519 key", id, ed25519.PublicKeySize)
+		}
+		keys[id] = ed25519.PublicKey(key)
+	}
+	return keys, nil
 }
 
 // errStorage tags a submission that failed because the durable store could not
@@ -342,8 +401,8 @@ func (s *server) authorized(req *http.Request) bool {
 }
 
 // handleAuditQuery answers an audit query with a witness-signed audit-query
-// response: each retained event within the (messageId, requester) scope that can
-// form a valid response, plus its inclusion proof over the current tree. Because
+// response: each retained event within the (messageId, requester) scope whose
+// agentSignature verifies, plus its inclusion proof over the current tree. Because
 // the response carries event contents, not just proofs over opaque leaves, it is
 // authenticated like submit rather than public like the proof reads.
 //

@@ -365,6 +365,12 @@ The witness key is a hex-encoded 32-byte Ed25519 seed in `INK_WITNESS_SEED_HEX`.
 Submit and audit-query are authenticated by default: set the bearer token in
 `INK_WITNESS_SUBMIT_TOKEN`, or pass `-allow-unauthenticated` for local testing.
 
+`-agent-keys <file>` names a JSON object mapping each `agentId` to its hex
+Ed25519 public key. With it, submit refuses an event whose `agentSignature` does
+not verify against that key, and audit-query returns only events that do. Without
+it the witness cannot check agent signatures, so submit still issues receipts but
+audit-query returns no events.
+
 ```sh
 INK_WITNESS_SEED_HEX=$SEED INK_WITNESS_SUBMIT_TOKEN=$TOK \
   ink-witness-server --addr :8081 \
@@ -408,11 +414,14 @@ restarted. There is no auto-repair; an operator inspects the file.
 
 - `POST /submit` appends the audit event in the body, retains it, and returns the
   signed inclusion receipt. It requires `Authorization: Bearer <token>` unless the
-  server was started with `-allow-unauthenticated`.
+  server was started with `-allow-unauthenticated`. With `-agent-keys`, an event
+  whose `agentSignature` does not verify is refused with `400` and not appended.
 - `POST /audit-query` takes a JSON body `{"requester":…,"messageId":…}` and
   returns a witness-signed audit-query response: each retained event in that
-  `(messageId, requester)` scope that can form a valid response, plus its
-  inclusion proof over the current tree.
+  `(messageId, requester)` scope whose `agentSignature` verifies, plus its
+  inclusion proof over the current tree. A stored event that fails, such as one
+  replayed from a record file written before `-agent-keys` was set, is left out
+  of the response but keeps its leaf, so tree heads and proofs do not change.
   Because it returns event contents, not just proofs over opaque leaves, it is
   authenticated like `submit`. The token is an operator credential: the caller is
   trusted as the witness operator and may query any scope, so `requester` is a
@@ -432,7 +441,8 @@ submission the durable store cannot record fails closed with `500`, or `503` onc
 a failed rollback has poisoned the store and it is refusing writes.
 
 Flags: `-addr`, `-origin`, `-service-did`, `-max-leaves` (0 selects the default),
-`-data-dir` (empty keeps the log in memory), and `-allow-unauthenticated`.
+`-data-dir` (empty keeps the log in memory), `-agent-keys` and
+`-allow-unauthenticated`.
 
 ## Cross-implementation issuing interop
 

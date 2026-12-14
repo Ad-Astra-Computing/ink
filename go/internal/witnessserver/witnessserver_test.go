@@ -443,7 +443,12 @@ func auditEventJSON(i int, messageID, agentID, counterpartyID string) string {
 }
 
 func TestAuditQueryEndpoint(t *testing.T) {
-	h, pub := newServer(t, Config{})
+	// The events carry placeholder signatures, so the server's verifier only
+	// requires one to be present; provenance_test.go uses real agent keys.
+	h, pub := newServer(t, Config{VerifyEventSignature: func(ev map[string]interface{}) bool {
+		sig, _ := ev["agentSignature"].(string)
+		return sig != ""
+	}})
 	const messageID = "msg-1"
 	const alice = "did:web:alice.example"
 	const bob = "did:web:bob.example"
