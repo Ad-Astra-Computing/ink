@@ -150,9 +150,11 @@ func VerifyAuthorizationGrant(raw []byte, issuerPublicKey []byte, ctx Authorizat
 	if err != nil {
 		return false, GrantReasonSchema
 	}
+	// The shape already passed signatureRe, so a decode failure here is a
+	// non-canonical encoding, which TypeScript reports as a bad signature.
 	sig, err := decodeBase64URL(signature)
 	if err != nil || len(sig) != ed25519.SignatureSize {
-		return false, GrantReasonSchema
+		return false, GrantReasonSignature
 	}
 	if !ed25519.Verify(ed25519.PublicKey(issuerPublicKey), []byte("tulpa/sign\n"+canonical), sig) {
 		return false, GrantReasonSignature

@@ -129,9 +129,11 @@ func verifyAttestationWith(raw []byte, s signerStrategy, now string) (Attestatio
 	if err != nil {
 		return AttestationReasonSchema, MultiKeyResult{}
 	}
+	// The shape already passed signatureRe, so a decode failure here is a
+	// non-canonical encoding, which TypeScript reports as a bad signature.
 	sig, err := decodeBase64URL(signature)
 	if err != nil || len(sig) != ed25519.SignatureSize {
-		return AttestationReasonSchema, MultiKeyResult{}
+		return AttestationReasonSignature, MultiKeyResult{}
 	}
 	result := s.verify(func(pub []byte) bool {
 		return ed25519.Verify(ed25519.PublicKey(pub), []byte("tulpa/sign\n"+canonical), sig)

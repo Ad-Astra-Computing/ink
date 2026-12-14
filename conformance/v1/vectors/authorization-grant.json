@@ -1428,6 +1428,62 @@
       }
     },
     {
+      "caseId": "non-canonical-signature-rejects",
+      "description": "A signature in the right alphabet and length whose final character carries non-zero unused bits decodes to the valid bytes but is not the canonical encoding. It is rejected as a bad signature, not a malformed shape.",
+      "input": {
+        "grant": {
+          "protocol": "ink/0.1",
+          "type": "network.tulpa.authorization_grant",
+          "issuer": "tulpa:z6MkgosDnsjFCTf73Ms7S4Nzwe78GD7Bzn94hTU462M4GirX",
+          "subject": "did:web:subject.example",
+          "audience": "did:web:service.example",
+          "scope": [
+            "profile:read",
+            "messages:send"
+          ],
+          "grantId": "conformance-grant-000000001",
+          "issuedAt": "2026-07-11T12:00:00.000Z",
+          "expiresAt": "2026-07-11T12:05:00.000Z",
+          "signature": "Qc1tqr-i_wPwVAS-cHuSnNsmJKTIuyfhcXRxku7idnNHR5HxUFct8C4l403hb2MxVUkSYUfJJadh6X7uF85_AB"
+        },
+        "issuerPublicKeyHex": "22fec375ea0fe9d1b05996aac2485c17fafda30b7b6718c76e3169fa16c419c4",
+        "audience": "did:web:service.example",
+        "now": "2026-07-11T12:02:00.000Z"
+      },
+      "expect": {
+        "result": "reject",
+        "reason": "signature"
+      }
+    },
+    {
+      "caseId": "non-canonical-tampered-signature-rejects",
+      "description": "A tampered grant whose signature also carries non-zero unused bits still rejects on the signature.",
+      "input": {
+        "grant": {
+          "protocol": "ink/0.1",
+          "type": "network.tulpa.authorization_grant",
+          "issuer": "tulpa:z6MkgosDnsjFCTf73Ms7S4Nzwe78GD7Bzn94hTU462M4GirX",
+          "subject": "did:web:subject.example",
+          "audience": "did:web:service.example",
+          "scope": [
+            "profile:read",
+            "admin:all"
+          ],
+          "grantId": "conformance-grant-000000001",
+          "issuedAt": "2026-07-11T12:00:00.000Z",
+          "expiresAt": "2026-07-11T12:05:00.000Z",
+          "signature": "Qc1tqr-i_wPwVAS-cHuSnNsmJKTIuyfhcXRxku7idnNHR5HxUFct8C4l403hb2MxVUkSYUfJJadh6X7uF85_AB"
+        },
+        "issuerPublicKeyHex": "22fec375ea0fe9d1b05996aac2485c17fafda30b7b6718c76e3169fa16c419c4",
+        "audience": "did:web:service.example",
+        "now": "2026-07-11T12:02:00.000Z"
+      },
+      "expect": {
+        "result": "reject",
+        "reason": "signature"
+      }
+    },
+    {
       "caseId": "missing-signature-rejects",
       "description": "A grant with no signature field rejects.",
       "input": {

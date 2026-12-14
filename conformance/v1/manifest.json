@@ -62,8 +62,8 @@
       "profile": "evidence",
       "spec": "specs/ink-attestation.md",
       "summary": "Signed issuer claim about a subject agent: schema bounds, claim-type and attestation-id grammar, the raw-body gate, the single vendor-neutral wire spelling, issuer-key signature, and the inclusive-start exclusive-end validity window. No audience, no replay, no judgment of issuer or claim.",
-      "caseCount": 34,
-      "sha256": "bd2494b61c446021755d5936e79ac379897c904d1eb87c195f6f3dc21135a211"
+      "caseCount": 36,
+      "sha256": "ba31515ccb6bb3228db458b918cfd85b4f45c7700c6780176e1cf889a9be2a24"
     },
     {
       "id": "audit-query-response",
@@ -89,8 +89,8 @@
       "profile": "authorization",
       "spec": "specs/ink-authorization-grant.md",
       "summary": "Scoped signed authorization grant: schema bounds, issuer-key signature, audience binding, presentation binding, validity window, replay, revocation, and the optional owner-verification requirement.",
-      "caseCount": 55,
-      "sha256": "458ba4c88776ca5eaf2d06fd2713b2fa83c4f203acea02d2d84b3235a7db08fe"
+      "caseCount": 57,
+      "sha256": "2aa3f0fe68d142c2f11f4c99d104b75513bd71602d8182d030e7336a0e57b330"
     },
     {
       "id": "authorization-header",
@@ -116,8 +116,8 @@
       "profile": "discovery",
       "spec": "specs/ink-discovery-query.md",
       "summary": "Authenticated discovery query envelope: schema bounds, requester-key signature, audience binding, freshness window and nonce replay.",
-      "caseCount": 33,
-      "sha256": "2181af8610c66c38738c6f4108ca67e5df8f6de2bf8b50159ff473602d5a7c8f"
+      "caseCount": 35,
+      "sha256": "3232972bbbc464b5a08b18a6e58345d96aa9ab269944cc793dee6ff08c41646e"
     },
     {
       "id": "encryption-required",

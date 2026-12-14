@@ -164,9 +164,11 @@ func VerifyDiscoveryQueryEnvelope(raw []byte, requesterPublicKey []byte, ctx Dis
 	if err != nil {
 		return false, DiscoveryQueryReasonSchema
 	}
+	// The shape already passed signatureRe, so a decode failure here is a
+	// non-canonical encoding, which TypeScript reports as a bad signature.
 	sig, err := decodeBase64URL(signature)
 	if err != nil || len(sig) != ed25519.SignatureSize {
-		return false, DiscoveryQueryReasonSchema
+		return false, DiscoveryQueryReasonSignature
 	}
 	if !ed25519.Verify(ed25519.PublicKey(requesterPublicKey), []byte("tulpa/sign\n"+canonical), sig) {
 		return false, DiscoveryQueryReasonSignature

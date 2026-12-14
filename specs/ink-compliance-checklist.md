@@ -313,13 +313,13 @@ The Vectors column of every row above names the `conformance/v1` categories whos
 | `agent-card-fetch` | `base` | 37 | none |
 | `agent-card-signature` | `base` | 65 | none |
 | `agent-card-signature-phase-c` | `staged` | 10 | none |
-| `attestation` | `evidence` | 34 | none |
+| `attestation` | `evidence` | 36 | none |
 | `audit-query-response` | `audit` | 27 | W9, W11, W15, W16 |
 | `authorization-chain` | `delegation` | 56 | none |
-| `authorization-grant` | `authorization` | 55 | none |
+| `authorization-grant` | `authorization` | 57 | none |
 | `authorization-header` | `base` | 23 | S3, S4, S5, ER1, ER2 |
 | `connection-payload` | `base` | 22 | none |
-| `discovery-query-envelope` | `discovery` | 33 | none |
+| `discovery-query-envelope` | `discovery` | 35 | none |
 | `encryption-required` | `encryption` | 12 | E5 |
 | `evidence-refusal` | `evidence` | 13 | none |
 | `first-contact-transcript` | `base` | 28 | none |
@@ -343,7 +343,7 @@ The Vectors column of every row above names the `conformance/v1` categories whos
 | `signed-body-utf8` | `base` | 21 | none |
 | `timestamp-validity` | `base` | 25 | none |
 
-50 of 124 requirement rows cite at least one category; 19 of 35 categories are cited by at least one row; the corpus holds 997 cases.
+50 of 124 requirement rows cite at least one category; 19 of 35 categories are cited by at least one row; the corpus holds 1003 cases.
 <!-- END GENERATED checklist-vector-matrix -->
 
 ---
