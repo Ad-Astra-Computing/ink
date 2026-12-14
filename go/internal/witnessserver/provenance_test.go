@@ -210,6 +210,11 @@ func TestLoadAgentKeys(t *testing.T) {
 		"unknown":    fmt.Sprintf(`{"did:web:a.example":[{"publicKey":%q,"status":"active","extra":1}]}`, hex.EncodeToString(a)),
 		"short item": `{"did:web:a.example":["abcd"]}`,
 		"number":     `{"did:web:a.example":7}`,
+		"null file":  `null`,
+		"no agents":  `{}`,
+		"null value": `{"did:web:a.example":null}`,
+		"null item":  fmt.Sprintf(`{"did:web:a.example":[%q,null]}`, hex.EncodeToString(a)),
+		"bool item":  `{"did:web:a.example":[true]}`,
 	} {
 		p := filepath.Join(dir, "bad.json")
 		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
@@ -306,9 +311,10 @@ func TestAgentKeysRotation(t *testing.T) {
 	stale := provSignedEventWith(t, "evt-stale", "alice", provAlice, provBob, map[string]interface{}{"timestamp": "2026-08-01T00:00:00.000Z"})
 	untimed := provSignedEventWith(t, "evt-untimed", "alice-new", provAlice, provBob, nil)
 	bobs := provSignedEvent(t, "evt-bob", "bob", provBob, provAlice)
-	for name, body := range map[string]string{"before": before, "after": after, "bob": bobs} {
+	// A slice, not a map: leaf order, and so response order, follows submit order.
+	for i, body := range []string{before, after, bobs} {
 		if rec, _ := do(h, http.MethodPost, "/submit", body, withToken(testToken)); rec.Code != http.StatusOK {
-			t.Fatalf("%s submit status %d (%s)", name, rec.Code, rec.Body.String())
+			t.Fatalf("submit %d status %d (%s)", i, rec.Code, rec.Body.String())
 		}
 	}
 	for name, body := range map[string]string{"retired key after rotation": stale, "no timestamp": untimed} {

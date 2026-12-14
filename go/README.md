@@ -388,7 +388,8 @@ so history signed by a retired key still verifies inside that key's window and a
 revoked key never does. An array element is either a hex key, taken as active
 with no window, or an object with `keyId`, `publicKey`, `status` (`active`,
 `retired` or `revoked`) and optional `validFrom`, `validUntil` and `revokedAt`.
-An event checked against an array must carry a `timestamp`.
+An event checked against an array must carry a `timestamp`. The file must list
+at least one agent, and a `null` anywhere in it is refused at startup.
 
 ```sh
 INK_WITNESS_SEED_HEX=$SEED INK_WITNESS_SUBMIT_TOKEN=$TOK \

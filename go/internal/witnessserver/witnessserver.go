@@ -299,8 +299,14 @@ func LoadAgentKeys(path string) (map[string]AgentKeySet, error) {
 		return nil, err
 	}
 	var raw map[string]json.RawMessage
+	if jsonKind(data) != '{' {
+		return nil, errors.New("agent keys must be a JSON object keyed by agentId")
+	}
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return nil, fmt.Errorf("agent keys must be a JSON object keyed by agentId: %w", err)
+	}
+	if len(raw) == 0 {
+		return nil, errors.New("agent keys: no agents listed")
 	}
 	keys := make(map[string]AgentKeySet, len(raw))
 	for id, value := range raw {
@@ -316,11 +322,28 @@ func LoadAgentKeys(path string) (map[string]AgentKeySet, error) {
 	return keys, nil
 }
 
+// jsonKind returns the first non-space byte of a JSON value, which names its
+// type, so a null is never decoded into a reused destination as a no-op.
+func jsonKind(b []byte) byte {
+	trimmed := bytes.TrimLeft(b, " \t\r\n")
+	if len(trimmed) == 0 {
+		return 0
+	}
+	return trimmed[0]
+}
+
 func parseAgentKeySet(value json.RawMessage) (AgentKeySet, error) {
-	var single string
-	if err := json.Unmarshal(value, &single); err == nil {
+	switch jsonKind(value) {
+	case '"':
+		var single string
+		if err := json.Unmarshal(value, &single); err != nil {
+			return AgentKeySet{}, err
+		}
 		key, err := decodeAgentKey(single)
 		return AgentKeySet{Key: key}, err
+	case '[':
+	default:
+		return AgentKeySet{}, errors.New("value must be a hex key or an array of keys")
 	}
 	var items []json.RawMessage
 	if err := json.Unmarshal(value, &items); err != nil {
@@ -332,14 +355,21 @@ func parseAgentKeySet(value json.RawMessage) (AgentKeySet, error) {
 	set := AgentKeySet{Candidates: make([]ink.CandidateKey, 0, len(items))}
 	for _, item := range items {
 		var entry agentKeyEntry
-		if err := json.Unmarshal(item, &single); err == nil {
-			entry = agentKeyEntry{PublicKey: single, Status: "active"}
-		} else {
+		switch jsonKind(item) {
+		case '"':
+			var keyHex string
+			if err := json.Unmarshal(item, &keyHex); err != nil {
+				return AgentKeySet{}, err
+			}
+			entry = agentKeyEntry{PublicKey: keyHex, Status: "active"}
+		case '{':
 			dec := json.NewDecoder(bytes.NewReader(item))
 			dec.DisallowUnknownFields()
 			if err := dec.Decode(&entry); err != nil {
 				return AgentKeySet{}, fmt.Errorf("bad key entry: %w", err)
 			}
+		default:
+			return AgentKeySet{}, errors.New("key entry must be a hex key or an object")
 		}
 		if entry.Status != "active" && entry.Status != "retired" && entry.Status != "revoked" {
 			return AgentKeySet{}, errors.New("key status must be active, retired or revoked")
