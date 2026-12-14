@@ -52,6 +52,21 @@ here. Pre-1.0 releases follow `0.Y.Z` semantics, see
 
 ### Fixes
 
+- Go `MemoryNonceStore` no longer drops its oldest nonce when full. The
+  store is shared by every sender and any new key can authenticate on first
+  contact, so a sender could push a captured nonce out with a burst of its own
+  signed requests and then replay it inside the freshness window. Each nonce
+  is now kept until its acceptance interval has passed (the five-minute
+  window plus the thirty-second future skew), only expired entries are
+  evicted, and a store full of live entries returns `ErrNonceStoreFull`, which
+  `VerifyInkAuth` reports as `nonce_store_error`. The store keeps wall-clock
+  milliseconds, the same clock the timestamp check reads, and holds an entry
+  through the inclusive end of its window. If the wall clock steps back
+  behind the latest time the store has seen, a nonce already recorded is
+  still a replay but new nonces get `ErrNonceStoreClockBehind` (also
+  `nonce_store_error`) until the clock catches up, so a rollback cannot make
+  an evicted nonce fresh again. The reference receiver example's in-memory
+  store had the same flaw and gets the same fix.
 - A checkpoint origin may now only contain characters a C2SP-aligned MUST
   allows: no C0 or C1 control character, no DEL, no `+` and no Unicode
   whitespace. The same grammar applies to a parsed checkpoint body's origin
