@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as ed from "@noble/ed25519";
@@ -107,12 +107,21 @@ describe.skipIf(skipSuite)("Go witness issues, TypeScript reference verifies", (
     witnessPublicKey = await ed.getPublicKeyAsync(witnessSeed);
     agentPrivateKey = ed.utils.randomSecretKey();
     agentPublicKey = await ed.getPublicKeyAsync(agentPrivateKey);
+    // The witness checks each event's agentSignature against this key at submit
+    // and again before returning it from an audit query.
+    const agentKeysPath = join(binDir, "agent-keys.json");
+    writeFileSync(agentKeysPath, JSON.stringify({ [REQUESTER]: hex(agentPublicKey) }));
 
     const port = await freePort();
     baseUrl = `http://127.0.0.1:${port}`;
     proc = spawn(
       bin,
-      ["--addr", `127.0.0.1:${port}`, "--origin", ORIGIN, "--service-did", SERVICE_DID],
+      [
+        "--addr", `127.0.0.1:${port}`,
+        "--origin", ORIGIN,
+        "--service-did", SERVICE_DID,
+        "--agent-keys", agentKeysPath,
+      ],
       {
         cwd: GO_DIR,
         env: { ...process.env, INK_WITNESS_SEED_HEX: hex(witnessSeed), INK_WITNESS_SUBMIT_TOKEN: TOKEN },

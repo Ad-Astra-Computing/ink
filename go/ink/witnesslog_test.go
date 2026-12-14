@@ -242,6 +242,13 @@ func makeAuditEvent(i int, messageID, agentID, counterpartyID string) ([]byte, m
 	return b, parsed
 }
 
+// nonEmptySignature stands in for a key resolver in tests whose events carry
+// placeholder signatures; the provenance tests use real keys.
+func nonEmptySignature(ev map[string]interface{}) bool {
+	sig, _ := ev["agentSignature"].(string)
+	return sig != ""
+}
+
 func TestWitnessLogAuditQueryResponse(t *testing.T) {
 	log, pub := newTestLog(t)
 	const serviceDid = "did:web:witness.example"
@@ -261,6 +268,7 @@ func TestWitnessLogAuditQueryResponse(t *testing.T) {
 	if _, err := log.Submit(rawOther, testLogTimestamp); err != nil {
 		t.Fatalf("submit other: %v", err)
 	}
+	log.SetEventVerifier(nonEmptySignature)
 
 	response, err := log.AuditQueryResponse(serviceDid, alice, messageID, testLogTimestamp)
 	if err != nil {
@@ -326,6 +334,9 @@ func TestWitnessLogAuditQueryResponseRobustness(t *testing.T) {
 	submitRaw(`{"id":"evt-b","messageId":"msg-1","agentId":"did:web:alice.example","counterpartyId":"did:web:bob.example"}`)
 	// duplicate id of evt-a, in scope: must be skipped, not duplicated.
 	submitRaw(`{"id":"evt-a","messageId":"msg-1","agentId":"did:web:alice.example","counterpartyId":"did:web:bob.example","agentSignature":"sig-a2"}`)
+	// Installed after the submits so the unsigned event is retained, as it would
+	// be in a log replayed from before admission checks.
+	log.SetEventVerifier(nonEmptySignature)
 
 	response, err := log.AuditQueryResponse(serviceDid, alice, messageID, testLogTimestamp)
 	if err != nil {

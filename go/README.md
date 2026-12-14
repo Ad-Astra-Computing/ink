@@ -365,6 +365,32 @@ The witness key is a hex-encoded 32-byte Ed25519 seed in `INK_WITNESS_SEED_HEX`.
 Submit and audit-query are authenticated by default: set the bearer token in
 `INK_WITNESS_SUBMIT_TOKEN`, or pass `-allow-unauthenticated` for local testing.
 
+`-agent-keys <file>` names a JSON object keyed by `agentId`. With it, submit
+refuses an event whose `agentSignature` does not verify against that agent's
+keys, and audit-query returns only events that do. Without it the witness cannot
+check agent signatures, so submit still issues receipts but audit-query returns
+no events. Each value is one of two forms:
+
+```json
+{
+  "did:web:alice.example": [
+    {"keyId": "k1", "publicKey": "<hex>", "status": "retired", "validUntil": "2026-07-01T00:00:00.000Z"},
+    {"keyId": "k2", "publicKey": "<hex>", "status": "active", "validFrom": "2026-07-01T00:00:00.000Z"}
+  ],
+  "did:web:bob.example": "<hex>"
+}
+```
+
+A string is a single key, checked as it is. An array is a rotation-aware set of
+up to 20 keys, checked under the same rules a verifier applies with
+`VerifyAuditEventSignatureWithKeys`: each event is judged at its own `timestamp`,
+so history signed by a retired key still verifies inside that key's window and a
+revoked key never does. An array element is either a hex key, taken as active
+with no window, or an object with `keyId`, `publicKey`, `status` (`active`,
+`retired` or `revoked`) and optional `validFrom`, `validUntil` and `revokedAt`.
+An event checked against an array must carry a `timestamp`. The file must list
+at least one agent, and a `null` anywhere in it is refused at startup.
+
 ```sh
 INK_WITNESS_SEED_HEX=$SEED INK_WITNESS_SUBMIT_TOKEN=$TOK \
   ink-witness-server --addr :8081 \
@@ -408,11 +434,20 @@ restarted. There is no auto-repair; an operator inspects the file.
 
 - `POST /submit` appends the audit event in the body, retains it, and returns the
   signed inclusion receipt. It requires `Authorization: Bearer <token>` unless the
-  server was started with `-allow-unauthenticated`.
+  server was started with `-allow-unauthenticated`. With `-agent-keys`, an event
+  whose `agentSignature` does not verify is refused with `400` and not appended,
+  and one whose `id` already names a different event that verifies is refused
+  with `409`. Resubmitting an identical event is accepted as a retry.
 - `POST /audit-query` takes a JSON body `{"requester":…,"messageId":…}` and
   returns a witness-signed audit-query response: each retained event in that
-  `(messageId, requester)` scope that can form a valid response, plus its
-  inclusion proof over the current tree.
+  `(messageId, requester)` scope whose `agentSignature` verifies, plus its
+  inclusion proof over the current tree. A stored event that fails, such as one
+  replayed from a record file written before `-agent-keys` was set, is left out
+  of the response but keeps its leaf, so tree heads and proofs do not change.
+  Repeats of one event are returned once. If the scope holds two different
+  verified events under one `id`, which only a record file written before these
+  checks can contain, the query answers `409` unsigned rather than sign a
+  response that leaves one of them out.
   Because it returns event contents, not just proofs over opaque leaves, it is
   authenticated like `submit`. The token is an operator credential: the caller is
   trusted as the witness operator and may query any scope, so `requester` is a
@@ -426,13 +461,14 @@ restarted. There is no auto-repair; an operator inspects the file.
 - `GET /healthz` reports liveness.
 
 The status map adds `401` for a submit or audit-query without a valid bearer
-token and `507` when the log has reached its configured capacity (`-max-leaves`),
+token, `409` for the event id conflicts above and `507` when the log has reached its configured capacity (`-max-leaves`),
 on top of the `200/400/404/405/413` the verify server uses. With `-data-dir` a
 submission the durable store cannot record fails closed with `500`, or `503` once
 a failed rollback has poisoned the store and it is refusing writes.
 
 Flags: `-addr`, `-origin`, `-service-did`, `-max-leaves` (0 selects the default),
-`-data-dir` (empty keeps the log in memory), and `-allow-unauthenticated`.
+`-data-dir` (empty keeps the log in memory), `-agent-keys` and
+`-allow-unauthenticated`.
 
 ## Cross-implementation issuing interop
 

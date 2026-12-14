@@ -75,6 +75,28 @@ here. Pre-1.0 releases follow `0.Y.Z` semantics, see
   different signing set is now rejected, as is any card when the cache holds
   no active key. A card signed directly by a key the cache holds as retired is
   now rejected.
+- The Go witness no longer lets one junk submission break audit queries for
+  its scope. Before, `WitnessLog` admitted any hashable event and
+  `AuditQueryResponse` returned every in-scope event with a non-empty
+  `agentSignature`, so a single event with a bad signature made every
+  response for that message and requester fail verification, for good, since
+  the log is append-only. `WitnessLog.SetEventVerifier` now installs the same
+  per-event check a verifier runs: `Submit` refuses an event that fails it
+  with `ErrEventSignature`, and `AuditQueryResponse` leaves out any stored
+  event that fails it, including one replayed from disk, without touching
+  leaves, tree heads or proofs. With no verifier installed the response
+  carries no events. `ink-witness-server` takes the keys from a new
+  `-agent-keys` file (`Config.VerifyEventSignature` in the library);
+  without it, submit still issues receipts but audit-query returns no
+  events. The file maps each agent to one hex key or to a rotation-aware
+  list checked with `VerifyAuditEventSignatureWithKeys`, so history signed
+  by a retired key still verifies. Repeats of one event are returned once,
+  but two different verified events under one id are refused at submit with
+  `ErrEventIDConflict` (HTTP 409), and if a replayed log holds such a pair in
+  scope the query answers 409 unsigned instead of signing a response that
+  drops one. Auditability §7.3 now says a witness must leave out an event
+  whose signature it cannot verify and must not sign over an id conflict.
+  Client verification is unchanged.
 - A checkpoint origin may now only contain characters a C2SP-aligned MUST
   allows: no C0 or C1 control character, no DEL, no `+` and no Unicode
   whitespace. The same grammar applies to a parsed checkpoint body's origin

@@ -16,10 +16,13 @@
 // Status mapping:
 //
 //	200  success (a signed receipt, a checkpoint, or a proof)
-//	400  bad input (malformed event, bad query parameter, impossible proof)
+//	400  bad input (malformed event, an agentSignature that does not verify,
+//	     bad query parameter, impossible proof)
 //	401  submit or audit-query without a valid bearer token
 //	404  unknown route
 //	405  known route, wrong method
+//	409  submit of an event whose id names a different verified event, or an
+//	     audit-query whose scope holds such a pair
 //	413  submit or audit-query body over the size cap
 //	500  a durable submission could not be recorded (write or fsync failure)
 //	503  the durable store is poisoned and refusing further submissions
@@ -27,6 +30,7 @@
 package witnessserver
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -36,6 +40,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strconv"
 	"time"
@@ -92,6 +97,11 @@ type Config struct {
 	// receipt never attests to an event a crash could lose. The replayed leaf count
 	// is bounded by MaxLeaves, so a log file larger than the bound refuses to start.
 	DataDir string
+	// VerifyEventSignature checks an event's agentSignature against its agent's
+	// keys. Submit refuses a failing event with 400 and audit-query leaves out any
+	// stored event that fails, replayed ones included. When nil, audit-query
+	// returns no events. AgentKeyVerifier builds one from a static key map.
+	VerifyEventSignature func(event map[string]interface{}) bool
 	// syncForTest, when set, replaces the store's fsync. It exists only so a test
 	// can observe that the fsync happens before the receipt is signed or inject a
 	// durability failure; production leaves it nil.
@@ -160,6 +170,11 @@ func NewWithCloser(cfg Config) (http.Handler, io.Closer, error) {
 		}
 		closer = store
 	}
+	// Installed after replay, so a record file written before admission checks
+	// still rebuilds the same tree; the log filters such events at query time.
+	if cfg.VerifyEventSignature != nil {
+		log.SetEventVerifier(cfg.VerifyEventSignature)
+	}
 
 	s := &server{
 		log:        log,
@@ -215,6 +230,172 @@ func openDurableLog(log *ink.WitnessLog, dataDir string, maxLeaves int, syncForT
 		return nil
 	})
 	return store, nil
+}
+
+// AgentKeySet is the key material for one agent. Key is a single fixed key,
+// checked with ink.VerifyAuditEventSignature. Candidates, used when Key is nil,
+// is a rotation-aware set checked with ink.VerifyAuditEventSignatureWithKeys
+// against the event's own timestamp, so history signed by a retired key still
+// verifies inside its window.
+type AgentKeySet struct {
+	Key        ed25519.PublicKey
+	Candidates []ink.CandidateKey
+}
+
+// AgentKeyVerifier returns an event verifier that looks up the event's agentId
+// in keys. It fails closed: a missing, empty or non-string agentId, or an agent
+// with no keys, does not verify.
+func AgentKeyVerifier(keys map[string]AgentKeySet) func(map[string]interface{}) bool {
+	own := make(map[string]AgentKeySet, len(keys))
+	for id, set := range keys {
+		cp := AgentKeySet{Candidates: make([]ink.CandidateKey, len(set.Candidates))}
+		if set.Key != nil {
+			cp.Key = append(ed25519.PublicKey(nil), set.Key...)
+		}
+		for i, c := range set.Candidates {
+			c.PublicKey = append([]byte(nil), c.PublicKey...)
+			cp.Candidates[i] = c
+		}
+		own[id] = cp
+	}
+	return func(event map[string]interface{}) bool {
+		agentID, ok := event["agentId"].(string)
+		if !ok || agentID == "" {
+			return false
+		}
+		set, ok := own[agentID]
+		if !ok {
+			return false
+		}
+		if set.Key != nil {
+			return ink.VerifyAuditEventSignature(event, set.Key)
+		}
+		return ink.VerifyAuditEventSignatureWithKeys(event, set.Candidates, "").Verified
+	}
+}
+
+// maxAgentCandidateKeys matches the candidate cap the rotation-aware verifier
+// applies, so a longer list is refused at load instead of silently cut.
+const maxAgentCandidateKeys = 20
+
+// agentKeyEntry is one element of an agent's key list in the agent keys file.
+type agentKeyEntry struct {
+	KeyID      string                `json:"keyId"`
+	PublicKey  string                `json:"publicKey"`
+	Status     string                `json:"status"`
+	ValidFrom  ink.OptionalTimestamp `json:"validFrom"`
+	ValidUntil ink.OptionalTimestamp `json:"validUntil"`
+	RevokedAt  ink.OptionalTimestamp `json:"revokedAt"`
+}
+
+// LoadAgentKeys reads a JSON object keyed by agentId, for use with
+// AgentKeyVerifier. A string value is one hex Ed25519 key. An array value is a
+// rotation-aware set whose elements are a hex key, taken as active with no
+// window, or an object with keyId, publicKey, status (active, retired or
+// revoked) and optional validFrom, validUntil and revokedAt.
+func LoadAgentKeys(path string) (map[string]AgentKeySet, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var raw map[string]json.RawMessage
+	if jsonKind(data) != '{' {
+		return nil, errors.New("agent keys must be a JSON object keyed by agentId")
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return nil, fmt.Errorf("agent keys must be a JSON object keyed by agentId: %w", err)
+	}
+	if len(raw) == 0 {
+		return nil, errors.New("agent keys: no agents listed")
+	}
+	keys := make(map[string]AgentKeySet, len(raw))
+	for id, value := range raw {
+		if id == "" {
+			return nil, errors.New("agent keys: empty agentId")
+		}
+		set, err := parseAgentKeySet(value)
+		if err != nil {
+			return nil, fmt.Errorf("agent keys: %q: %w", id, err)
+		}
+		keys[id] = set
+	}
+	return keys, nil
+}
+
+// jsonKind returns the first non-space byte of a JSON value, which names its
+// type, so a null is never decoded into a reused destination as a no-op.
+func jsonKind(b []byte) byte {
+	trimmed := bytes.TrimLeft(b, " \t\r\n")
+	if len(trimmed) == 0 {
+		return 0
+	}
+	return trimmed[0]
+}
+
+func parseAgentKeySet(value json.RawMessage) (AgentKeySet, error) {
+	switch jsonKind(value) {
+	case '"':
+		var single string
+		if err := json.Unmarshal(value, &single); err != nil {
+			return AgentKeySet{}, err
+		}
+		key, err := decodeAgentKey(single)
+		return AgentKeySet{Key: key}, err
+	case '[':
+	default:
+		return AgentKeySet{}, errors.New("value must be a hex key or an array of keys")
+	}
+	var items []json.RawMessage
+	if err := json.Unmarshal(value, &items); err != nil {
+		return AgentKeySet{}, errors.New("value must be a hex key or an array of keys")
+	}
+	if len(items) == 0 || len(items) > maxAgentCandidateKeys {
+		return AgentKeySet{}, fmt.Errorf("key list must hold 1 to %d keys", maxAgentCandidateKeys)
+	}
+	set := AgentKeySet{Candidates: make([]ink.CandidateKey, 0, len(items))}
+	for _, item := range items {
+		var entry agentKeyEntry
+		switch jsonKind(item) {
+		case '"':
+			var keyHex string
+			if err := json.Unmarshal(item, &keyHex); err != nil {
+				return AgentKeySet{}, err
+			}
+			entry = agentKeyEntry{PublicKey: keyHex, Status: "active"}
+		case '{':
+			dec := json.NewDecoder(bytes.NewReader(item))
+			dec.DisallowUnknownFields()
+			if err := dec.Decode(&entry); err != nil {
+				return AgentKeySet{}, fmt.Errorf("bad key entry: %w", err)
+			}
+		default:
+			return AgentKeySet{}, errors.New("key entry must be a hex key or an object")
+		}
+		if entry.Status != "active" && entry.Status != "retired" && entry.Status != "revoked" {
+			return AgentKeySet{}, errors.New("key status must be active, retired or revoked")
+		}
+		key, err := decodeAgentKey(entry.PublicKey)
+		if err != nil {
+			return AgentKeySet{}, err
+		}
+		set.Candidates = append(set.Candidates, ink.CandidateKey{
+			KeyID:      entry.KeyID,
+			PublicKey:  key,
+			Status:     entry.Status,
+			ValidFrom:  entry.ValidFrom,
+			ValidUntil: entry.ValidUntil,
+			RevokedAt:  entry.RevokedAt,
+		})
+	}
+	return set, nil
+}
+
+func decodeAgentKey(keyHex string) (ed25519.PublicKey, error) {
+	key, err := hex.DecodeString(keyHex)
+	if err != nil || len(key) != ed25519.PublicKeySize {
+		return nil, fmt.Errorf("not a hex %d-byte ed25519 key", ed25519.PublicKeySize)
+	}
+	return ed25519.PublicKey(key), nil
 }
 
 // errStorage tags a submission that failed because the durable store could not
@@ -306,6 +487,10 @@ func (s *server) handleSubmit(w http.ResponseWriter, req *http.Request) {
 			writeError(w, http.StatusInsufficientStorage, "the log has reached its configured capacity")
 			return
 		}
+		if errors.Is(err, ink.ErrEventIDConflict) {
+			writeError(w, http.StatusConflict, "a different verified event already has this id")
+			return
+		}
 		if errors.Is(err, errStorage) {
 			// A well-formed submission the durable store could not record. The append
 			// was rolled back and no receipt issued; this is a server-side storage
@@ -342,8 +527,8 @@ func (s *server) authorized(req *http.Request) bool {
 }
 
 // handleAuditQuery answers an audit query with a witness-signed audit-query
-// response: each retained event within the (messageId, requester) scope that can
-// form a valid response, plus its inclusion proof over the current tree. Because
+// response: each retained event within the (messageId, requester) scope whose
+// agentSignature verifies, plus its inclusion proof over the current tree. Because
 // the response carries event contents, not just proofs over opaque leaves, it is
 // authenticated like submit rather than public like the proof reads.
 //
@@ -386,6 +571,10 @@ func (s *server) handleAuditQuery(w http.ResponseWriter, req *http.Request) {
 	}
 	timestamp := s.now().UTC().Truncate(time.Millisecond).Format(timestampLayout)
 	response, err := s.log.AuditQueryResponse(s.serviceDid, q.Requester, q.MessageID, timestamp)
+	if errors.Is(err, ink.ErrEventIDConflict) {
+		writeError(w, http.StatusConflict, "two different verified events in scope share an id")
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "cannot build audit-query response")
 		return
