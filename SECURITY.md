@@ -48,6 +48,12 @@ Out of scope:
 
 See [`docs/threat-model.md`](docs/threat-model.md).
 
+The December 2026 US government guidance on elliptic curves covers both of
+INK's primitives, Ed25519 and X25519. What that means for INK and what we are
+doing about it is in the threat model's
+[security note](docs/threat-model.md#security-note-elliptic-curve-guidance-december-2026).
+This is not a vulnerability advisory.
+
 ## Audit status
 
 INK has not undergone an independent security audit. Do not describe or adopt INK as "audited" or "hardened" on that basis.
