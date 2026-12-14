@@ -69,7 +69,7 @@ Astra Computing at `api.tulpa.network`.
 | `src/inbound.ts` | Envelope validation + `verifyInkAuth` + plain JSON ack. |
 | `src/rate-limit.ts` | Per-IP and per-sender KV-backed sliding window. |
 | `src/audit-log.ts` | 7-day KV audit ring of accepted / rejected envelopes. |
-| `src/nonce-store.ts` | In-memory ring buffer used by `verifyInkAuth` for replay defense. |
+| `src/nonce-store.ts` | In-memory bounded store used by `verifyInkAuth` for replay defense. |
 | `src/build-info.ts` | The library and deployment versions this build is running. |
 | `test/*.test.ts` | Vitest tests for the pure helpers. |
 
@@ -246,12 +246,12 @@ canonical artifact is the source in this directory, not the live URL.
 
 ## Replay defense in multi-isolate deployments
 
-`nonce-store.ts` is an in-memory ring buffer scoped to a single Cloudflare
+`nonce-store.ts` is an in-memory bounded store scoped to a single Cloudflare
 Worker isolate. Cloudflare may run the same worker in many isolates across
 regions, so a determined replay attacker can land their second request on a
-different isolate and slip past the local ring. The OSS `verifyInkAuth`
+different isolate and slip past the local store. The OSS `verifyInkAuth`
 fails closed when no nonce store is provided, so it WILL refuse the request,
-but the per-isolate ring is not a substitute for a KV-backed nonce store for a
+but the per-isolate store is not a substitute for a KV-backed nonce store for a
 production receiver. Adopters with non-test traffic should swap in a KV (or
 Durable Object) implementation.
 

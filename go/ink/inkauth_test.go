@@ -562,7 +562,7 @@ func TestVerifyInkAuthKeySetIsAuthoritative(t *testing.T) {
 	})
 }
 
-func TestMemoryNonceStoreSingleUseAndEviction(t *testing.T) {
+func TestMemoryNonceStoreSingleUse(t *testing.T) {
 	s := NewMemoryNonceStore(10)
 	if s.capacity != 64 {
 		t.Fatalf("capacity floor not applied: %d", s.capacity)
@@ -582,16 +582,109 @@ func TestMemoryNonceStoreSingleUseAndEviction(t *testing.T) {
 	if err := s.Add("n1"); err != nil {
 		t.Fatalf("idempotent add: %v", err)
 	}
+	if s.Len() != 1 {
+		t.Fatalf("len = %d", s.Len())
+	}
+}
+
+type fakeClock struct{ t time.Time }
+
+func (c *fakeClock) now() time.Time { return c.t }
+
+func newClockedNonceStore(capacity int) (*MemoryNonceStore, *fakeClock) {
+	c := &fakeClock{t: time.UnixMilli(1_700_000_000_000)}
+	s := NewMemoryNonceStore(capacity)
+	s.now = c.now
+	return s, c
+}
+
+func TestMemoryNonceStoreFloodCannotEvictLiveNonce(t *testing.T) {
+	s, c := newClockedNonceStore(64)
+	if ok, err := s.AddIfAbsent("victim-nonce-000000"); err != nil || !ok {
+		t.Fatalf("victim add: %v %v", ok, err)
+	}
 	for i := 0; i < 64; i++ {
-		if err := s.Add(fmt.Sprintf("fill-%02d", i)); err != nil {
-			t.Fatal(err)
+		c.t = c.t.Add(time.Second)
+		_, _ = s.AddIfAbsent(fmt.Sprintf("attacker-nonce-%06d", i))
+	}
+	ok, err := s.AddIfAbsent("victim-nonce-000000")
+	if ok {
+		t.Fatal("replayed nonce accepted after a flood")
+	}
+	if err != nil {
+		t.Fatalf("replay check errored: %v", err)
+	}
+	if has, _ := s.Has("victim-nonce-000000"); !has {
+		t.Fatal("live nonce evicted by a flood")
+	}
+	code := recordNonce(s, "victim-nonce-000000")
+	if code != "nonce_replay" {
+		t.Fatalf("replay code = %q", code)
+	}
+}
+
+func TestMemoryNonceStoreFullOfLiveEntriesFailsClosed(t *testing.T) {
+	s, _ := newClockedNonceStore(64)
+	for i := 0; i < 64; i++ {
+		if ok, err := s.AddIfAbsent(fmt.Sprintf("live-nonce-%06d", i)); err != nil || !ok {
+			t.Fatalf("fill %d: %v %v", i, ok, err)
 		}
 	}
-	if has, _ := s.Has("n1"); has {
-		t.Fatal("oldest entry survived past capacity")
+	ok, err := s.AddIfAbsent("one-more-nonce-0000")
+	if ok || !errors.Is(err, ErrNonceStoreFull) {
+		t.Fatalf("AddIfAbsent on a full store: %v %v", ok, err)
+	}
+	if err := s.Add("one-more-nonce-0001"); !errors.Is(err, ErrNonceStoreFull) {
+		t.Fatalf("Add on a full store: %v", err)
+	}
+	if code := recordNonce(s, "one-more-nonce-0002"); code != "nonce_store_error" {
+		t.Fatalf("full store code = %q", code)
 	}
 	if s.Len() != 64 {
 		t.Fatalf("len = %d", s.Len())
+	}
+	if ok, err := s.AddIfAbsent("live-nonce-000000"); ok || err != nil {
+		t.Fatalf("replay on a full store: %v %v", ok, err)
+	}
+}
+
+func TestMemoryNonceStoreEvictsExpiredEntries(t *testing.T) {
+	s, c := newClockedNonceStore(64)
+	retention := maxTimestampAge + maxFutureTimestamp
+	for i := 0; i < 64; i++ {
+		if _, err := s.AddIfAbsent(fmt.Sprintf("old-nonce-%06d", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c.t = c.t.Add(retention - time.Millisecond)
+	if _, err := s.AddIfAbsent("too-early-nonce-000"); !errors.Is(err, ErrNonceStoreFull) {
+		t.Fatalf("entry dropped before its window closed: %v", err)
+	}
+	c.t = c.t.Add(time.Millisecond)
+	for i := 0; i < 64; i++ {
+		ok, err := s.AddIfAbsent(fmt.Sprintf("new-nonce-%06d", i))
+		if err != nil || !ok {
+			t.Fatalf("reuse slot %d: %v %v", i, ok, err)
+		}
+	}
+	if s.Len() != 64 {
+		t.Fatalf("len = %d", s.Len())
+	}
+	if has, _ := s.Has("old-nonce-000000"); has {
+		t.Fatal("expired entry still recorded")
+	}
+	if ok, _ := s.AddIfAbsent("new-nonce-000000"); ok {
+		t.Fatal("live nonce accepted twice")
+	}
+}
+
+func TestMemoryNonceStoreDefaultClock(t *testing.T) {
+	s := NewMemoryNonceStore(64)
+	if ok, err := s.AddIfAbsent("wall-clock-nonce-00"); err != nil || !ok {
+		t.Fatalf("add: %v %v", ok, err)
+	}
+	if ok, _ := s.AddIfAbsent("wall-clock-nonce-00"); ok {
+		t.Fatal("replay accepted")
 	}
 }
 
