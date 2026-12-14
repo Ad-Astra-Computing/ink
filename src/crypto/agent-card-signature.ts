@@ -292,7 +292,7 @@ export async function verifyAgentCardSignature(
 
     // ── §5 step 4: continuity and rollback ──
     if (cachedCard) {
-      const continuity = checkContinuity(card, cachedCard, proof.signerKey, rooting.verifiedSigners);
+      const continuity = checkContinuity(card, cachedCard, proof.signerKey, rooting.verifiedLinks);
       if (continuity.rejected) {
         return {
           authenticated: false,
@@ -420,20 +420,31 @@ interface RootResult {
   rejected: boolean;
   reason: AgentCardVerifyReason;
   auditEvents: string[];
-  // The ordered key bytes that ACTUALLY exercised signing authority while the
-  // chain was verified: link 1's resolved root (the genesis key, or the
-  // DID-document key it verified against) and every later link's verified
-  // signer. This is the ONLY basis §6 continuity may bridge through — a key that
+  // Every verified link genesis-to-head, each with the key that ACTUALLY signed
+  // it: link 1's resolved root (the genesis key, or the DID-document key it
+  // verified against) and every later link's resolved prevKeyId key. A key that
   // merely appears in some link's committed `signing` set signed nothing and
-  // carries no authority. Empty for a no-chain root (the card signer covers it).
-  verifiedSigners: Uint8Array[];
+  // carries no authority. Empty when no chain was walked.
+  verifiedLinks: VerifiedLink[];
 }
 
-function rootOk(auditEvents: string[] = [], verifiedSigners: Uint8Array[] = []): RootResult {
-  return { rejected: false, reason: "signed_authenticated", auditEvents, verifiedSigners };
+interface CommittedKey {
+  keyId: string;
+  key: Uint8Array;
+  status: string;
+}
+
+interface VerifiedLink {
+  keySetVersion: number;
+  signer: Uint8Array;
+  signing: CommittedKey[];
+}
+
+function rootOk(auditEvents: string[] = [], verifiedLinks: VerifiedLink[] = []): RootResult {
+  return { rejected: false, reason: "signed_authenticated", auditEvents, verifiedLinks };
 }
 function rootReject(reason: AgentCardVerifyReason, auditEvents: string[] = []): RootResult {
-  return { rejected: true, reason, auditEvents, verifiedSigners: [] };
+  return { rejected: true, reason, auditEvents, verifiedLinks: [] };
 }
 
 async function rootSigner(
@@ -509,11 +520,12 @@ async function rootChained(
     return rootReject("chain_too_long");
   }
 
-  let prevSet: Array<{ keyId: string; key: Uint8Array; status: string }> | null = null;
+  let prevSet: CommittedKey[] | null = null;
   let prevVersion: number | null = null;
-  // The keys that actually verified a link signature, collected genesis-to-head.
-  // §6 continuity bridges through THIS basis, never through committed-set members.
-  const verifiedSigners: Uint8Array[] = [];
+  // Each link with the key that actually verified its signature, collected
+  // genesis-to-head. §6 continuity bridges through these signers, never through
+  // committed-set members.
+  const verifiedLinks: VerifiedLink[] = [];
 
   for (let i = 0; i < chain.length; i++) {
     const link = chain[i]!;
@@ -536,7 +548,7 @@ async function rootChained(
       if (e === null || typeof e !== "object" || Array.isArray(e)) continue;
       if (typeof (e as { keyId?: unknown }).keyId !== "string") return rootReject("invalid_card");
     }
-    let committed: Array<{ keyId: string; key: Uint8Array; status: string }>;
+    let committed: CommittedKey[];
     try {
       committed = link.signing.map((e) => ({
         keyId: e.keyId,
@@ -583,11 +595,11 @@ async function rootChained(
       if (!rootedKey) return rootReject(link1FailureReason);
       // Link 1's verified signer is the root candidate its signature verified
       // against (the genesis key, or the DID-document key for a did:web chain).
-      verifiedSigners.push(rootedKey);
+      verifiedLinks.push({ keySetVersion: link.keySetVersion, signer: rootedKey, signing: committed });
     } else {
       // Link-signer rule (§4.1): the signer named by prevKeyId MUST appear in
       // the prior link's committed set with status active.
-      const signerEntry = (prevSet as Array<{ keyId: string; key: Uint8Array; status: string }>).find(
+      const signerEntry = (prevSet as CommittedKey[]).find(
         (e) => e.keyId === link.prevKeyId,
       );
       if (!signerEntry || signerEntry.status !== "active") {
@@ -597,7 +609,7 @@ async function rootChained(
       if (!ok) return rootReject("chain_link_invalid_signature");
       // This link's verified signer is the prevKeyId key resolved (and now
       // signature-verified) from the PRIOR link's committed set.
-      verifiedSigners.push(signerEntry.key);
+      verifiedLinks.push({ keySetVersion: link.keySetVersion, signer: signerEntry.key, signing: committed });
     }
 
     prevSet = committed;
@@ -605,7 +617,7 @@ async function rootChained(
   }
 
   // Head-binding (§4.1 step 3). Both must hold.
-  const headSet = prevSet as Array<{ keyId: string; key: Uint8Array; status: string }>;
+  const headSet = prevSet as CommittedKey[];
   // (a) head link keySetVersion EQUALS the card's top-level keySetVersion.
   if (card.keySetVersion !== prevVersion) {
     return rootReject("head_version_mismatch");
@@ -630,7 +642,7 @@ async function rootChained(
     }
   }
 
-  return rootOk([], verifiedSigners);
+  return rootOk([], verifiedLinks);
 }
 
 // ── §6: continuity and rollback ──
@@ -644,60 +656,110 @@ function checkContinuity(
   card: AgentCard,
   cachedCard: AgentCard,
   cardSignerKey: Uint8Array,
-  verifiedSigners: Uint8Array[],
+  verifiedLinks: VerifiedLink[],
 ): ContinuityResult {
+  const cachedVersion = typeof cachedCard.keySetVersion === "number" ? cachedCard.keySetVersion : null;
   // Reject a new card whose keySetVersion is lower than the cached one (§6).
-  if (
-    typeof card.keySetVersion === "number" &&
-    typeof cachedCard.keySetVersion === "number" &&
-    card.keySetVersion < cachedCard.keySetVersion
-  ) {
+  if (typeof card.keySetVersion === "number" && cachedVersion !== null && card.keySetVersion < cachedVersion) {
     return { rejected: true, reason: "continuity_version_regression" };
   }
 
   // Reject a new card whose signing key is not reachable from the cached card's
-  // non-revoked signing set, directly OR through the rotation-chain links that
-  // connect the cached set to the new head (§6).
-  const cachedSigning = cachedCard.keys?.signing ?? [];
-  const cachedNonRevoked: Uint8Array[] = [];
-  for (const entry of cachedSigning) {
-    if (entry.status === "revoked") continue;
-    try {
-      cachedNonRevoked.push(decodePublicKeyMultibase(entry.publicKeyMultibase));
-    } catch {
-      // A cached entry that cannot decode contributes no reachable key.
+  // `active` signing keys, directly OR through the first rotation-chain link
+  // newer than the cache (§6).
+  const cachedSet = signingSetOf(cachedCard);
+  const anchors: Uint8Array[] = [];
+  for (const entry of cachedSet) {
+    if (entry.status === "active" && entry.key) anchors.push(entry.key);
+  }
+  // A cached set with no active key reaches nothing.
+  if (anchors.length === 0) {
+    return { rejected: true, reason: "continuity_unreachable_key" };
+  }
+
+  // keySetVersion names one key set. A second, different set at the cached
+  // version, whether on the card or on a chain link, is equivocation: the chain
+  // it sits on forked from the history the cache already authenticated.
+  if (cachedVersion !== null) {
+    if (card.keySetVersion === cachedVersion && !sameSigningSet(signingSetOf(card), cachedSet)) {
+      return { rejected: true, reason: "continuity_unreachable_key" };
+    }
+    for (const link of verifiedLinks) {
+      if (link.keySetVersion === cachedVersion && !sameSigningSet(link.signing, cachedSet)) {
+        return { rejected: true, reason: "continuity_unreachable_key" };
+      }
     }
   }
-  if (cachedNonRevoked.length === 0) {
+
+  // Only links newer than the cache connect it to the new head, so the first
+  // of them must be signed by a key active in the cache. An older link's signer
+  // may since have been retired or revoked. A cache with no keySetVersion
+  // places no link, so the whole chain counts as newer.
+  const firstNewer = verifiedLinks.find((link) => cachedVersion === null || link.keySetVersion > cachedVersion);
+  if (firstNewer && anchors.some((k) => bytesEqual(k, firstNewer.signer))) {
+    return { rejected: false, reason: "signed_authenticated" };
+  }
+  // Directly: the card's own signer is active in the cache.
+  if (anchors.some((k) => bytesEqual(k, cardSignerKey))) {
     return { rejected: false, reason: "signed_authenticated" };
   }
 
-  // Reachability bridges ONLY through keys that actually EXERCISED SIGNING
-  // AUTHORITY in the already-verified chain, never through committed-set
-  // membership. A link's committed `signing` set is attacker-chosen JSON: only a
-  // link's SIGNATURE is cryptographically constrained (to a key active in the
-  // predecessor link), and listing a public key in a committed set requires no
-  // secret. So the verified-signer basis is exactly the genesis / link-1 root
-  // and each link's resolved-and-verified signer (`rooting.verifiedSigners`),
-  // plus the card's own `cardSignature` signer (which subsumes the no-chain
-  // direct-hit case). Iterating committed members instead lets an attacker with a
-  // leaked, now-revoked historical key STUFF the genuine current key into a forged
-  // link's committed set and bridge continuity through a key that signed nothing.
-  //
-  // This still ACCEPTS an honest agent that rotated twice between two warm
-  // fetches: the cached interior key is the verified signer of the link it signed,
-  // so it is in the basis. It REJECTS the chain-extension fork and the
-  // committed-set-stuffing fork alike: the forged head branches from a key that is
-  // REVOKED in the cached set, and the genuine cached key signed nothing in the
-  // forged chain, so no basis key meets the cached non-revoked set.
-  const basis = [cardSignerKey, ...verifiedSigners];
-  for (const signer of basis) {
-    if (cachedNonRevoked.some((k) => bytesEqual(k, signer))) {
-      return { rejected: false, reason: "signed_authenticated" };
-    }
-  }
-
   return { rejected: true, reason: "continuity_unreachable_key" };
+}
+
+interface SigningSetEntry {
+  keyId: unknown;
+  key: Uint8Array | null;
+  status: unknown;
+}
+
+// The signing set a card commits, with each key decoded or null when it does not
+// decode. A legacy single-key card commits its top-level key under the
+// `bootstrap` keyId (§3.3); a `keys.signing` that is present but not an array
+// commits nothing.
+function signingSetOf(card: AgentCard): SigningSetEntry[] {
+  const keys: unknown = (card as { keys?: unknown }).keys;
+  const signing: unknown =
+    keys !== null && typeof keys === "object" ? (keys as { signing?: unknown }).signing : undefined;
+  if (signing === undefined) {
+    return [{ keyId: LEGACY_BOOTSTRAP_KEY_ID, key: tryDecodeKey(card.publicKeyMultibase), status: "active" }];
+  }
+  if (!Array.isArray(signing)) return [];
+  return signing.map((e: unknown) => {
+    if (e === null || typeof e !== "object" || Array.isArray(e)) return { keyId: undefined, key: null, status: undefined };
+    const entry = e as { keyId?: unknown; publicKeyMultibase?: unknown; status?: unknown };
+    return { keyId: entry.keyId, key: tryDecodeKey(entry.publicKeyMultibase), status: entry.status };
+  });
+}
+
+function tryDecodeKey(value: unknown): Uint8Array | null {
+  if (typeof value !== "string") return null;
+  try {
+    return decodePublicKeyMultibase(value);
+  } catch {
+    return null;
+  }
+}
+
+// Two signing sets are the same when each entry of either has a counterpart in
+// the other with the same keyId, byte-equal decoded key and equal status. An
+// entry that does not decode matches nothing.
+function sameSigningSet(a: SigningSetEntry[], b: SigningSetEntry[]): boolean {
+  if (a.length !== b.length) return false;
+  const covered = (from: SigningSetEntry[], into: SigningSetEntry[]) =>
+    from.every((x) =>
+      into.some(
+        (y) =>
+          typeof x.keyId === "string" &&
+          x.keyId === y.keyId &&
+          x.key !== null &&
+          y.key !== null &&
+          bytesEqual(x.key, y.key) &&
+          typeof x.status === "string" &&
+          x.status === y.status,
+      ),
+    );
+  return covered(a, b) && covered(b, a);
 }
 
 // ── Low-level primitives ──

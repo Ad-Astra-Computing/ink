@@ -356,10 +356,21 @@ A receiver that holds a cached prior authenticated card for the same principal:
 
 - MUST reject a new card whose `keySetVersion` is lower than the cached one;
 - MUST reject a new card whose signing key is not reachable from the cached
-  card's non-revoked signing set, directly or through the rotation-chain links
-  that connect the cached set to the new head;
-- on either rejection MUST emit a `card.continuity_violation` audit event and
-  MUST retain the cached card.
+  card's `active` signing keys. The new card is reachable when (i) the first
+  rotation-chain link whose `keySetVersion` is greater than the cached card's
+  was signed by a key `active` in the cached set, or (ii) the new card's
+  `cardSignature` signer is `active` in the cached set. A cached card without
+  `keySetVersion` places no link, so under (i) the chain's first link is its
+  first newer link. A cached card without `keys.signing` holds its top-level
+  `publicKeyMultibase` as its single `active` key, keyId `bootstrap` (§3.3). A
+  cached set with no `active` key reaches nothing.
+- MUST reject a new card when the card, or any verified link of its chain,
+  carries the cached card's `keySetVersion` with a signing set different from
+  the cached set (the same `keyId`s, byte-equal keys and equal statuses). A
+  signing set, statuses included, is fixed for its `keySetVersion`; any change
+  to it bumps the version.
+- on any of these rejections MUST emit a `card.continuity_violation` audit
+  event and MUST retain the cached card.
 
 **Cold-receiver residual (chain-extension forgery).** Head-binding (§4.1)
 forecloses fabrication WITHOUT valid links: a card whose head does not correspond
@@ -393,9 +404,12 @@ equivalent in effect once a verifier has no cached state to constrain the chain.
 
 A WARM verifier remains protected. The forged extension branches from a key that is
 `revoked` in the cached authenticated card's set, so the continuity rule of this
-section, that the new signing key MUST be reachable from the cached NON-revoked
+section, that the new signing key MUST be reachable from the cached `active`
 set, rejects the forged card. The distinction above survives only for warm
-verifiers.
+verifiers. A fork forged from any historical key either passes through the cached
+`keySetVersion`, where the equal-version rule rejects it, or skips that
+version through a compressed genesis chain (§4.1), where the first link newer
+than the cache still has to be signed by a key the cache holds as `active`.
 
 A verifier MAY apply a stricter cold policy than this section describes, refusing
 a chain head it cannot corroborate rather than accepting the residual. That is a
@@ -541,6 +555,16 @@ audit mark omit it.
     acceptance of a forged chain extension as a residual of an unwitnessed hash
     chain, not as an obligation to accept, so an implementation that applies a
     stricter cold policy declares the `reject` branch.
+24. **did:web resolver unavailable, warm verifier, retired signer, reject.**
+    Input `{"cachedCard", "card", "profile": "1.0"}` where the DID document is
+    unreachable, the card carries no `rotationChain` and its `keySetVersion` is
+    one above the cached card's, and its `cardSignature` signer is listed
+    `active` in the new card but `retired` in the cached set. With no chain
+    walked only the direct path of §6 applies, and a `retired` key does not
+    anchor it. Reject with `continuity_unreachable_key`, `expect.auditEvent`
+    `card.continuity_violation`, retain the cached card. A verifier that takes
+    the fail-closed branch of §4.2 also rejects this card, with its own
+    resolver-unavailable reason rather than `continuity_unreachable_key`.
 
 ## 9. Consistency with the stable-agentId model
 

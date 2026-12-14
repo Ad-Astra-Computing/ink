@@ -67,6 +67,14 @@ here. Pre-1.0 releases follow `0.Y.Z` semantics, see
   `nonce_store_error`) until the clock catches up, so a rollback cannot make
   an evicted nonce fresh again. The reference receiver example's in-memory
   store had the same flaw and gets the same fix.
+- A warm card verifier now checks continuity only against the rotation links
+  newer than its cached card, and the first of those links has to be signed by
+  a key the cache holds as active. Before, any older link signed by a key the
+  cache still held as active or retired was enough, so a chain forked with a
+  since-revoked key could pass. A card at the cached `keySetVersion` with a
+  different signing set is now rejected, as is any card when the cache holds
+  no active key. A card signed directly by a key the cache holds as retired is
+  now rejected.
 - A checkpoint origin may now only contain characters a C2SP-aligned MUST
   allows: no C0 or C1 control character, no DEL, no `+` and no Unicode
   whitespace. The same grammar applies to a parsed checkpoint body's origin

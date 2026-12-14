@@ -3215,6 +3215,109 @@ vectorFile("agent-card-fetch", [
     return attach(c, "kB", B.priv);
   })();
 
+  // ── continuity through the links newer than the cache (§6). Genuine history:
+  // v1 genesis commits kA, v2 kA retires itself and adds kB, v3 kB is revoked
+  // and kC added. The cache holds the genuine v3. ──
+  const contV3Set = [linkEntry("kA", A, "retired"), linkEntry("kB", B, "revoked"), linkEntry("kC", C, "active")];
+  const contL1 = await mkLink({ keySetVersion: 1, signing: [linkEntry("kA", A, "active")], prevKeyId: "g" }, G.priv);
+  const contL2 = await mkLink({ keySetVersion: 2, signing: [linkEntry("kA", A, "retired"), linkEntry("kB", B, "active")], prevKeyId: "kA" }, A.priv);
+  const contL3 = await mkLink({ keySetVersion: 3, signing: contV3Set, prevKeyId: "kB" }, B.priv);
+  const contCard = (signing, version, chain, keyId, priv, extra = {}) => {
+    const c = acsBaseCard(keyDerivedId, G.mb);
+    c.keys = { signing: signing.map((e) => ({ ...e, algorithm: "Ed25519", validFrom: ACS_VALID_FROM })), encryption: [] };
+    c.currentSigningKeyId = keyId;
+    c.keySetVersion = version;
+    c.updatedAt = ACS_UPDATED_AT;
+    if (chain) c.rotationChain = chain;
+    return attach({ ...c, ...extra }, keyId, priv);
+  };
+  const contCached = await contCard(contV3Set, 3, [contL1, contL2, contL3], "kC", C.priv);
+  // Forked after v2 by kB, which the cache records as revoked; the fork reaches
+  // past the cached version so no link of it sits at v3 alone.
+  const contForkBelowCache = await (async () => {
+    const f3 = await mkLink({ keySetVersion: 3, signing: [linkEntry("kX", X, "active")], prevKeyId: "kB" }, B.priv);
+    const f4 = await mkLink({ keySetVersion: 4, signing: [linkEntry("kX", X, "active")], prevKeyId: "kX" }, X.priv);
+    return contCard([linkEntry("kX", X, "active")], 4, [contL1, contL2, f3, f4], "kX", X.priv);
+  })();
+  // Forked after v2 with a v3 that marks the retired kA active, so kA signs v4
+  // and the card.
+  const contForkAtCachedVersion = await (async () => {
+    const f3 = await mkLink({ keySetVersion: 3, signing: [linkEntry("kA", A, "active"), linkEntry("kX", X, "active")], prevKeyId: "kB" }, B.priv);
+    const f4 = await mkLink({ keySetVersion: 4, signing: [linkEntry("kA", A, "active")], prevKeyId: "kA" }, A.priv);
+    return contCard([linkEntry("kA", A, "active")], 4, [contL1, contL2, f3, f4], "kA", A.priv);
+  })();
+  const contMetadataUpdate = await contCard(contV3Set, 3, [contL1, contL2, contL3], "kC", C.priv, { displayName: "Renamed", updatedAt: "2026-08-01T00:00:00Z" });
+  const contExtension = await (async () => {
+    const v4 = [linkEntry("kA", A, "retired"), linkEntry("kB", B, "revoked"), linkEntry("kC", C, "retired"), linkEntry("kD", H, "active")];
+    const l4 = await mkLink({ keySetVersion: 4, signing: v4, prevKeyId: "kC" }, C.priv);
+    const v5 = [linkEntry("kD", H, "retired"), linkEntry("kE", OTHER, "active")];
+    const l5 = await mkLink({ keySetVersion: 5, signing: v5, prevKeyId: "kD" }, H.priv);
+    return contCard(v5, 5, [contL1, contL2, contL3, l4, l5], "kE", OTHER.priv);
+  })();
+  const contSameVersionCached = await contCard([linkEntry("g1", G, "active"), linkEntry("h1", H, "revoked")], 1, null, "g1", G.priv);
+  const contSameVersionUnrevoked = await contCard([linkEntry("g1", G, "active"), linkEntry("h1", H, "active")], 1, null, "g1", G.priv);
+  const contAllRevokedCached = (() => {
+    const c = acsBaseCard(keyDerivedId, G.mb);
+    c.keys = { signing: [signingEntry("g1", G, "revoked")], encryption: [] };
+    c.currentSigningKeyId = "g1";
+    c.keySetVersion = 1;
+    return c;
+  })();
+  const contNextVersion = await contCard([linkEntry("g1", G, "active")], 2, null, "g1", G.priv);
+
+  // The direct path: a compressed genesis chain above the cache whose card the
+  // cached active kC signed. Genesis is not in the cached set.
+  const contDirectSigner = await (async () => {
+    const v6 = [linkEntry("kC", C, "active"), linkEntry("kD", H, "active")];
+    const root = await mkLink({ keySetVersion: 6, signing: v6, prevKeyId: "g" }, G.priv);
+    return contCard(v6, 6, [root], "kC", C.priv);
+  })();
+  // The same shape signed by genesis alone, against a cache that holds genesis
+  // retired: no active cached key stands behind it.
+  const contRetiredGenesisCached = (() => {
+    const c = acsBaseCard(keyDerivedId, G.mb);
+    c.keys = { signing: [signingEntry("g1", G, "retired"), signingEntry("kC", C, "active")], encryption: [] };
+    c.currentSigningKeyId = "kC";
+    c.keySetVersion = 3;
+    return c;
+  })();
+  const contGenesisRoot = await (async () => {
+    const v5 = [linkEntry("kD", H, "active")];
+    const root = await mkLink({ keySetVersion: 5, signing: v5, prevKeyId: "g" }, G.priv);
+    return contCard(v5, 5, [root], "kD", H.priv);
+  })();
+  // A cache with no keySetVersion places no link, so the chain's first link is
+  // its first newer link.
+  const contUnversionedCached = (() => {
+    const c = acsBaseCard(keyDerivedId, G.mb);
+    c.keys = { signing: contV3Set.map((e) => ({ ...e, algorithm: "Ed25519", validFrom: ACS_VALID_FROM })), encryption: [] };
+    c.currentSigningKeyId = "kC";
+    return c;
+  })();
+  const contForkAtThree = await (async () => {
+    const f3 = await mkLink({ keySetVersion: 3, signing: [linkEntry("kX", X, "active")], prevKeyId: "kB" }, B.priv);
+    return contCard([linkEntry("kX", X, "active")], 3, [contL1, contL2, f3], "kX", X.priv);
+  })();
+  const contLegacySameVersion = await contCard([linkEntry("g1", G, "active")], 1, null, "g1", G.priv);
+  // A warm did:web verifier with an unreachable resolver walks no chain, so only
+  // the direct path applies. The new card lists d0 active; the cache holds it
+  // retired.
+  const contRetiredDidCached = (() => {
+    const c = acsBaseCard(DIDWEB, D.mb);
+    c.keys = { signing: [signingEntry("d0", A, "retired"), signingEntry("d1", D, "active")], encryption: [] };
+    c.currentSigningKeyId = "d1";
+    c.keySetVersion = 1;
+    return c;
+  })();
+  const contRetiredDidSigned = await (async () => {
+    const c = acsBaseCard(DIDWEB, D.mb);
+    c.keys = { signing: [signingEntry("d0", A, "active")], encryption: [] };
+    c.currentSigningKeyId = "d0";
+    c.keySetVersion = 2;
+    c.updatedAt = ACS_UPDATED_AT;
+    return attach(c, "d0", A.priv);
+  })();
+
   vectorFile("agent-card-signature", [
     // ── accepts ──
     acsAccept("signed-key-derived-no-chain-accept", "A key-derived card signed by an active key byte-equal to the embedded genesis key, no rotationChain.", { card: noChainSigned, agentId: keyDerivedId, options: { profile: "1.0" } }, { reason: "signed_authenticated" }),
@@ -3247,9 +3350,21 @@ vectorFile("agent-card-fetch", [
     acsAccept("chain-link-1-unknown-member-accept", "A rotation link carrying an unrecognised member (the reserved `algorithm`) verifies when the signature covers the WHOLE link minus `signature`, which is what makes that extension point additive. Link 1, so the root-candidate branch is the one exercised.", { card: unknownMemberLink1Accept, agentId: keyDerivedId, options: { profile: "1.0" } }, { reason: "signed_authenticated" }),
     acsAccept("chain-link-unknown-member-accept", "The same full-link coverage on a later link, whose signer is resolved from the prior link's committed set rather than from a root candidate.", { card: unknownMemberLink2Accept, agentId: keyDerivedId, options: { profile: "1.0" } }, { reason: "signed_authenticated" }),
     acsAccept("base64url-noncanonical-trailing-bit-accept", "A signature whose final base64url character carries a non-canonical padding bit decodes to the identical 64-byte signature in both implementations and still verifies.", { card: nonCanonSigned, agentId: keyDerivedId, options: { profile: "pre-1.0" } }, { reason: "signed_authenticated" }),
+    acsAccept("continuity-same-version-metadata-update-accept", "A WARM verifier accepts a card that changes only metadata at the cached keySetVersion, carrying the identical signing set.", { card: contMetadataUpdate, agentId: keyDerivedId, options: { profile: "1.0", cachedCard: contCached } }, { reason: "signed_authenticated" }),
+    acsAccept("continuity-rotations-past-cached-version-accept", "A WARM verifier accepts two rotations past the cached keySetVersion: the first link newer than the cache is signed by the cached active key.", { card: contExtension, agentId: keyDerivedId, options: { profile: "1.0", cachedCard: contCached } }, { reason: "signed_authenticated" }),
+    acsAccept("continuity-direct-signer-accept", "A WARM verifier accepts a compressed genesis chain above the cached keySetVersion when the card itself is signed by a key active in the cached set, though genesis is not in it.", { card: contDirectSigner, agentId: keyDerivedId, options: { profile: "1.0", cachedCard: contCached } }, { reason: "signed_authenticated" }),
+    acsAccept("continuity-legacy-cache-accept", "A WARM verifier whose cached card is a legacy single-key card holds its top-level key as the single active key, keyId bootstrap, and accepts a key-set card at the next version signed by that key.", { card: contNextVersion, agentId: keyDerivedId, options: { profile: "1.0", cachedCard: legacyAccept } }, { reason: "signed_authenticated" }),
 
     // ── continuity and ratchet rejects ──
-    acsReject("chain-extension-fork-warm-reject", "A WARM verifier rejects the forged chain-extension: the forged head branches from a key that is revoked in the cached non-revoked set.", { card: forkSigned, agentId: keyDerivedId, options: { profile: "1.0", cachedCard: forkCached } }, { reason: "continuity_unreachable_key", auditEvent: "card.continuity_violation" }),
+    acsReject("continuity-fork-below-cached-version-reject", "A WARM verifier rejects a chain that forks below the cached keySetVersion: the first link newer than the cache is signed by a key the cache does not hold, even though an older link was signed by a key the cache still holds retired.", { card: contForkBelowCache, agentId: keyDerivedId, options: { profile: "1.0", cachedCard: contCached } }, { reason: "continuity_unreachable_key", auditEvent: "card.continuity_violation" }),
+    acsReject("continuity-link-at-cached-version-mismatch-reject", "A WARM verifier rejects a chain whose link at the cached keySetVersion commits a different signing set from the cached card's.", { card: contForkAtCachedVersion, agentId: keyDerivedId, options: { profile: "1.0", cachedCard: contCached } }, { reason: "continuity_unreachable_key", auditEvent: "card.continuity_violation" }),
+    acsReject("continuity-same-version-different-set-reject", "A WARM verifier rejects a card at the cached keySetVersion whose signing set differs from the cached one, here by a status change from revoked to active.", { card: contSameVersionUnrevoked, agentId: keyDerivedId, options: { profile: "1.0", cachedCard: contSameVersionCached } }, { reason: "continuity_unreachable_key", auditEvent: "card.continuity_violation" }),
+    acsReject("continuity-no-active-cached-key-reject", "A WARM verifier whose cached card holds no active signing key has nothing to anchor continuity on and rejects.", { card: contNextVersion, agentId: keyDerivedId, options: { profile: "1.0", cachedCard: contAllRevokedCached } }, { reason: "continuity_unreachable_key", auditEvent: "card.continuity_violation" }),
+    acsReject("continuity-retired-chain-signer-reject", "A WARM verifier rejects a chain whose first link newer than the cache is signed by a key the cache holds retired, here the genesis key.", { card: contGenesisRoot, agentId: keyDerivedId, options: { profile: "1.0", cachedCard: contRetiredGenesisCached } }, { reason: "continuity_unreachable_key", auditEvent: "card.continuity_violation" }),
+    acsReject("continuity-retired-direct-signer-reject", "A WARM did:web verifier with an unreachable resolver walks no chain and rejects a card at the next version signed by a key the cache holds retired, even though the new card lists it active. A verifier that takes the fail-closed branch of §4.2 also rejects this card, with its own resolver-unavailable reason rather than continuity_unreachable_key.", { card: contRetiredDidSigned, agentId: DIDWEB, options: { profile: "1.0", cachedCard: contRetiredDidCached, didVerificationKeys: { status: "unavailable" } } }, { reason: "continuity_unreachable_key", auditEvent: "card.continuity_violation" }),
+    acsReject("continuity-unversioned-cache-fork-reject", "A WARM verifier whose cached card has no keySetVersion treats the chain's first link as its first newer link and rejects a fork whose genesis root is not in the cached set.", { card: contForkAtThree, agentId: keyDerivedId, options: { profile: "1.0", cachedCard: contUnversionedCached } }, { reason: "continuity_unreachable_key", auditEvent: "card.continuity_violation" }),
+    acsReject("continuity-legacy-cache-same-version-reject", "A WARM verifier whose cached card is a legacy single-key card rejects a key-set card at the same keySetVersion, since its set differs from the cached bootstrap set by keyId.", { card: contLegacySameVersion, agentId: keyDerivedId, options: { profile: "1.0", cachedCard: legacyAccept } }, { reason: "continuity_unreachable_key", auditEvent: "card.continuity_violation" }),
+    acsReject("chain-extension-fork-warm-reject", "A WARM verifier rejects the forged chain-extension: the forged head branches from a key the cached card records as revoked.", { card: forkSigned, agentId: keyDerivedId, options: { profile: "1.0", cachedCard: forkCached } }, { reason: "continuity_unreachable_key", auditEvent: "card.continuity_violation" }),
     acsReject("committed-set-stuffing-warm-reject", "A WARM verifier rejects a forged link that STUFFS the genuine current key into its committed set: continuity bridges only through verified signers, not committed-set membership.", { card: stuffSigned, agentId: keyDerivedId, options: { profile: "1.0", cachedCard: forkCached } }, { reason: "continuity_unreachable_key", auditEvent: "card.continuity_violation" }),
     acsReject("keyset-version-regression-reject", "A fetched card whose keySetVersion is lower than the cached authenticated card's is rejected and the cached card retained.", { card: noChainSigned, agentId: keyDerivedId, options: { profile: "1.0", cachedCard: regressionCached } }, { reason: "continuity_version_regression", auditEvent: "card.continuity_violation" }),
     acsReject("unsigned-after-authenticated-reject", "Once a valid authenticated card has been observed, a subsequent unsigned card for the same principal is rejected (the signature-stripping ratchet).", { card: unsignedKeyDerived, agentId: keyDerivedId, options: { profile: "pre-1.0", cachedCard: ratchetCached } }, { reason: "unsigned_after_authenticated" }),
