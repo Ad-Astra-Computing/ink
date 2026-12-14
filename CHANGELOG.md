@@ -96,7 +96,6 @@ here. Pre-1.0 releases follow `0.Y.Z` semantics, see
   vector `leading-zero-tree-size-normalizes` flipped from accept to reject
   and was renamed `leading-zero-tree-size-rejects`.
 
-
 ### Additions
 
 - New `intent-vocabulary` conformance category (`base` profile, Protocol
@@ -115,7 +114,6 @@ here. Pre-1.0 releases follow `0.Y.Z` semantics, see
   keeps its combined behavior for a caller that supports every intent it
   accepts.
 
-
 ### Changes
 
 - The threat model opens with a dated security note on the December 2026 US
@@ -128,7 +126,6 @@ here. Pre-1.0 releases follow `0.Y.Z` semantics, see
   from reject to accept and was renamed
   `unregistered-bare-intent-in-capabilities-accepts`, since an unrecognized
   bare intent name in `capabilities` is now a valid card.
-
 
 ### Fixes
 
