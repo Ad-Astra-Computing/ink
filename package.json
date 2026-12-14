@@ -70,12 +70,12 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20260911.1",
+    "@cloudflare/workers-types": "^5.20261210.1",
     "@noble/hashes": "^2.4.0",
-    "@types/node": "^26.5.1",
-    "@typescript-eslint/eslint-plugin": "^8.70.0",
-    "@typescript-eslint/parser": "^8.70.0",
-    "eslint": "^10.10.0",
+    "@types/node": "^26.6.12",
+    "@typescript-eslint/eslint-plugin": "^8.75.0",
+    "@typescript-eslint/parser": "^8.75.0",
+    "eslint": "^10.17.0",
     "tsx": "^4.23.13",
     "typescript": "^6.0.3",
     "vitest": "^5.0.5"
