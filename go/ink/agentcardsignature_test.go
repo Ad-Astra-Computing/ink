@@ -876,7 +876,7 @@ func TestCardVerify_WarmRejectsForgedExtension(t *testing.T) {
 	b := fixedKeypair(t, 3)
 	agentID, card := forgedExtensionCard(t)
 	// Cached genuine v2: kA revoked, kB the current key. The forged head branches
-	// from kA, revoked in the cached non-revoked set, so continuity rejects.
+	// from kA, which the cache records as revoked, so continuity rejects.
 	cached := baseCard(agentID, g.multibase)
 	cached["keys"] = keySet(signingEntry("kA", a, "revoked"), signingEntry("kB", b, "active"))
 	cached["currentSigningKeyId"] = "kB"

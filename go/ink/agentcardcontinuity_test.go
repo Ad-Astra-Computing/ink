@@ -124,15 +124,53 @@ func TestCardContinuity_SameVersionUnrevokeOrKeySwapReject(t *testing.T) {
 	}
 }
 
-func TestCardContinuity_NoNonRevokedAnchorReject(t *testing.T) {
+func TestCardContinuity_NoActiveAnchorReject(t *testing.T) {
 	k := continuityFixture(t)
 	card := continuityCard(t, k, []map[string]interface{}{signingEntry("g1", k.g, "active")}, 2, nil, "g1", k.g)
-	for _, signing := range [][]map[string]interface{}{{signingEntry("g1", k.g, "revoked")}, {}} {
+	for _, signing := range [][]map[string]interface{}{{signingEntry("g1", k.g, "revoked")}, {signingEntry("g1", k.g, "retired")}, {}} {
 		cached := baseCard(deriveAgentID(k.g), k.g.multibase)
 		cached["keys"] = keySet(signing...)
 		cached["keySetVersion"] = 1
 		expectContinuityReject(t, verifyWarm(t, k, card, cached))
 	}
+}
+
+func TestCardContinuity_RetiredDirectSignerReject(t *testing.T) {
+	// A warm did:web verifier whose resolver is unreachable walks no chain, so
+	// only the direct path applies, and a retired key does not anchor it.
+	a := fixedKeypair(t, 2)
+	d := fixedKeypair(t, 6)
+	agentID := "did:web:example.com"
+	cached := baseCard(agentID, d.multibase)
+	cached["keys"] = keySet(signingEntry("d0", a, "retired"), signingEntry("d1", d, "active"))
+	cached["currentSigningKeyId"] = "d1"
+	cached["keySetVersion"] = 1
+	card := baseCard(agentID, d.multibase)
+	card["keys"] = keySet(signingEntry("d0", a, "active"))
+	card["currentSigningKeyId"] = "d0"
+	card["keySetVersion"] = 2
+	card["updatedAt"] = testUpdatedAt
+	signed := attachCardSignature(t, card, "d0", a.priv)
+	res := VerifyAgentCardSignature(mustWire(t, signed), agentID, CardVerifyOptions{
+		Profile:             Profile10,
+		CachedCard:          mustWire(t, cached),
+		DidVerificationKeys: &DidResolution{Status: DidUnavailable},
+	})
+	expectContinuityReject(t, res)
+}
+
+func TestCardContinuity_RetiredChainSignerReject(t *testing.T) {
+	// The cache holds the genesis key retired; a compressed chain above the cache
+	// is signed by genesis and so has no active cached key behind it.
+	k := continuityFixture(t)
+	cached := baseCard(deriveAgentID(k.g), k.g.multibase)
+	cached["keys"] = keySet(signingEntry("g1", k.g, "retired"), signingEntry("k3", k.k3, "active"))
+	cached["currentSigningKeyId"] = "k3"
+	cached["keySetVersion"] = 3
+	v5Set := []map[string]interface{}{signingEntry("k4", k.k4, "active")}
+	root := signedLink(t, 5, entries(v5Set...), "g", k.g.priv)
+	card := continuityCard(t, k, v5Set, 5, []interface{}{root}, "k4", k.k4)
+	expectContinuityReject(t, verifyWarm(t, k, card, cached))
 }
 
 func TestCardContinuity_ColdAndSameVersionMetadataUpdateAccept(t *testing.T) {

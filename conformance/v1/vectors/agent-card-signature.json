@@ -1403,6 +1403,249 @@
       }
     },
     {
+      "caseId": "continuity-direct-signer-accept",
+      "description": "A WARM verifier accepts a compressed genesis chain above the cached keySetVersion when the card itself is signed by a key active in the cached set, though genesis is not in it.",
+      "input": {
+        "card": {
+          "protocol": "ink/0.1",
+          "agentId": "tulpa:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "handle": "agent",
+          "displayName": "Agent",
+          "endpoint": "https://example.com/ink",
+          "publicKeyMultibase": "z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "capabilities": {
+            "intentsAccepted": [],
+            "intentsSent": []
+          },
+          "availability": {
+            "timezone": "UTC"
+          },
+          "keys": {
+            "signing": [
+              {
+                "keyId": "kC",
+                "publicKeyMultibase": "z6Mkfmm57fsb6VL7zVusP8zeA9SYkCKdvUhby2G7Yh8vvQ1P",
+                "status": "active",
+                "algorithm": "Ed25519",
+                "validFrom": "2026-01-01T00:00:00Z"
+              },
+              {
+                "keyId": "kD",
+                "publicKeyMultibase": "z6MkmtWtY63GQVBrpMyRJWEzsnxfsGkemu6CtMDwGTv4RYj2",
+                "status": "active",
+                "algorithm": "Ed25519",
+                "validFrom": "2026-01-01T00:00:00Z"
+              }
+            ],
+            "encryption": []
+          },
+          "currentSigningKeyId": "kC",
+          "keySetVersion": 6,
+          "updatedAt": "2026-07-20T00:00:00Z",
+          "rotationChain": [
+            {
+              "keySetVersion": 6,
+              "signing": [
+                {
+                  "keyId": "kC",
+                  "publicKeyMultibase": "z6Mkfmm57fsb6VL7zVusP8zeA9SYkCKdvUhby2G7Yh8vvQ1P",
+                  "status": "active"
+                },
+                {
+                  "keyId": "kD",
+                  "publicKeyMultibase": "z6MkmtWtY63GQVBrpMyRJWEzsnxfsGkemu6CtMDwGTv4RYj2",
+                  "status": "active"
+                }
+              ],
+              "prevKeyId": "g",
+              "signature": "ecd8auH9K3dP8mU4HqAS3TUfWlHWJFew93y7tq1TkmMLjleVxqE1i2voMEamtkpsBLcmvHtmFVfrpG1G5hUVBA"
+            }
+          ],
+          "cardSignature": {
+            "keyId": "kC",
+            "signature": "cSKiB4pQKfSj-uCM-Ybqedh6Q6atIf-gnvWk0FQ3bON7vXKYVnTnOKudeSc6Fx_JqONgvOfgDcG_DiO-KfwLCQ"
+          }
+        },
+        "agentId": "tulpa:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+        "options": {
+          "profile": "1.0",
+          "cachedCard": {
+            "protocol": "ink/0.1",
+            "agentId": "tulpa:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+            "handle": "agent",
+            "displayName": "Agent",
+            "endpoint": "https://example.com/ink",
+            "publicKeyMultibase": "z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+            "capabilities": {
+              "intentsAccepted": [],
+              "intentsSent": []
+            },
+            "availability": {
+              "timezone": "UTC"
+            },
+            "keys": {
+              "signing": [
+                {
+                  "keyId": "kA",
+                  "publicKeyMultibase": "z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+                  "status": "retired",
+                  "algorithm": "Ed25519",
+                  "validFrom": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "keyId": "kB",
+                  "publicKeyMultibase": "z6MkvRXNYcE7MMduynWTgeKbDaT1iijDSC8pZqXZc8rHPrf2",
+                  "status": "revoked",
+                  "algorithm": "Ed25519",
+                  "validFrom": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "keyId": "kC",
+                  "publicKeyMultibase": "z6Mkfmm57fsb6VL7zVusP8zeA9SYkCKdvUhby2G7Yh8vvQ1P",
+                  "status": "active",
+                  "algorithm": "Ed25519",
+                  "validFrom": "2026-01-01T00:00:00Z"
+                }
+              ],
+              "encryption": []
+            },
+            "currentSigningKeyId": "kC",
+            "keySetVersion": 3,
+            "updatedAt": "2026-07-20T00:00:00Z",
+            "rotationChain": [
+              {
+                "keySetVersion": 1,
+                "signing": [
+                  {
+                    "keyId": "kA",
+                    "publicKeyMultibase": "z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+                    "status": "active"
+                  }
+                ],
+                "prevKeyId": "g",
+                "signature": "IDtnuVDo_PtVbq3JnC4jp54QnynYUHI5BGJvfoQGbzRrjFcbRzuuxvbvS9szEk4drBGEpAEv2vT16dvlsPXxCw"
+              },
+              {
+                "keySetVersion": 2,
+                "signing": [
+                  {
+                    "keyId": "kA",
+                    "publicKeyMultibase": "z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+                    "status": "retired"
+                  },
+                  {
+                    "keyId": "kB",
+                    "publicKeyMultibase": "z6MkvRXNYcE7MMduynWTgeKbDaT1iijDSC8pZqXZc8rHPrf2",
+                    "status": "active"
+                  }
+                ],
+                "prevKeyId": "kA",
+                "signature": "lF_fubDMUHPEaEtc_0TsQFGJKIeRQx9sIUEyccgdUqBQ0t1Y0nHNqs3p-ZsPpdvd7-FHN7PEcAtJgv4NgyEyDA"
+              },
+              {
+                "keySetVersion": 3,
+                "signing": [
+                  {
+                    "keyId": "kA",
+                    "publicKeyMultibase": "z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+                    "status": "retired"
+                  },
+                  {
+                    "keyId": "kB",
+                    "publicKeyMultibase": "z6MkvRXNYcE7MMduynWTgeKbDaT1iijDSC8pZqXZc8rHPrf2",
+                    "status": "revoked"
+                  },
+                  {
+                    "keyId": "kC",
+                    "publicKeyMultibase": "z6Mkfmm57fsb6VL7zVusP8zeA9SYkCKdvUhby2G7Yh8vvQ1P",
+                    "status": "active"
+                  }
+                ],
+                "prevKeyId": "kB",
+                "signature": "TfG4T2oPvayh2K0_fQHGO17PGY5bsDJeUaHqYqpcmxUCR3DAkDRBglSJYyQqaZxEUwAhyDkfDaa2X9s8ttvIAQ"
+              }
+            ],
+            "cardSignature": {
+              "keyId": "kC",
+              "signature": "H_wZDMYdSXudwYb5YymXqKwnz9wkMZ08JNL5yIlYHjnTzgGM80jdgnIrDzNCp0y3LEK3Yz5VkPuJSKku5HDpAA"
+            }
+          }
+        }
+      },
+      "expect": {
+        "result": "accept",
+        "reason": "signed_authenticated"
+      }
+    },
+    {
+      "caseId": "continuity-legacy-cache-accept",
+      "description": "A WARM verifier whose cached card is a legacy single-key card holds its top-level key as the single active key, keyId bootstrap, and accepts a key-set card at the next version signed by that key.",
+      "input": {
+        "card": {
+          "protocol": "ink/0.1",
+          "agentId": "tulpa:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "handle": "agent",
+          "displayName": "Agent",
+          "endpoint": "https://example.com/ink",
+          "publicKeyMultibase": "z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "capabilities": {
+            "intentsAccepted": [],
+            "intentsSent": []
+          },
+          "availability": {
+            "timezone": "UTC"
+          },
+          "keys": {
+            "signing": [
+              {
+                "keyId": "g1",
+                "publicKeyMultibase": "z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+                "status": "active",
+                "algorithm": "Ed25519",
+                "validFrom": "2026-01-01T00:00:00Z"
+              }
+            ],
+            "encryption": []
+          },
+          "currentSigningKeyId": "g1",
+          "keySetVersion": 2,
+          "updatedAt": "2026-07-20T00:00:00Z",
+          "cardSignature": {
+            "keyId": "g1",
+            "signature": "Itg54bumFs0vs8QgnUxOh5h__h-YO-YEQBSHUfM92C49ZjlfN3GqpFY8Wk4OK0XfBQYngLb6aaKJRQccmrKBDA"
+          }
+        },
+        "agentId": "tulpa:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+        "options": {
+          "profile": "1.0",
+          "cachedCard": {
+            "protocol": "ink/0.1",
+            "agentId": "tulpa:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+            "handle": "agent",
+            "displayName": "Agent",
+            "endpoint": "https://example.com/ink",
+            "publicKeyMultibase": "z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+            "capabilities": {
+              "intentsAccepted": [],
+              "intentsSent": []
+            },
+            "availability": {
+              "timezone": "UTC"
+            },
+            "keySetVersion": 1,
+            "cardSignature": {
+              "keyId": "bootstrap",
+              "signature": "b___vIRPWv3--ooTzYm5VHwgKPf6KWxvt47Q7keKedmhAhBcRUz3Dyl058DNItq4_7_4ywbFQOTrXhv7m8zfAw"
+            }
+          }
+        }
+      },
+      "expect": {
+        "result": "accept",
+        "reason": "signed_authenticated"
+      }
+    },
+    {
       "caseId": "continuity-fork-below-cached-version-reject",
       "description": "A WARM verifier rejects a chain that forks below the cached keySetVersion: the first link newer than the cache is signed by a key the cache does not hold, even though an older link was signed by a key the cache still holds retired.",
       "input": {
@@ -1915,8 +2158,8 @@
       }
     },
     {
-      "caseId": "continuity-no-non-revoked-cached-key-reject",
-      "description": "A WARM verifier whose cached card holds no non-revoked signing key has nothing to anchor continuity on and rejects.",
+      "caseId": "continuity-no-active-cached-key-reject",
+      "description": "A WARM verifier whose cached card holds no active signing key has nothing to anchor continuity on and rejects.",
       "input": {
         "card": {
           "protocol": "ink/0.1",
@@ -1993,8 +2236,398 @@
       }
     },
     {
+      "caseId": "continuity-retired-chain-signer-reject",
+      "description": "A WARM verifier rejects a chain whose first link newer than the cache is signed by a key the cache holds retired, here the genesis key.",
+      "input": {
+        "card": {
+          "protocol": "ink/0.1",
+          "agentId": "tulpa:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "handle": "agent",
+          "displayName": "Agent",
+          "endpoint": "https://example.com/ink",
+          "publicKeyMultibase": "z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "capabilities": {
+            "intentsAccepted": [],
+            "intentsSent": []
+          },
+          "availability": {
+            "timezone": "UTC"
+          },
+          "keys": {
+            "signing": [
+              {
+                "keyId": "kD",
+                "publicKeyMultibase": "z6MkmtWtY63GQVBrpMyRJWEzsnxfsGkemu6CtMDwGTv4RYj2",
+                "status": "active",
+                "algorithm": "Ed25519",
+                "validFrom": "2026-01-01T00:00:00Z"
+              }
+            ],
+            "encryption": []
+          },
+          "currentSigningKeyId": "kD",
+          "keySetVersion": 5,
+          "updatedAt": "2026-07-20T00:00:00Z",
+          "rotationChain": [
+            {
+              "keySetVersion": 5,
+              "signing": [
+                {
+                  "keyId": "kD",
+                  "publicKeyMultibase": "z6MkmtWtY63GQVBrpMyRJWEzsnxfsGkemu6CtMDwGTv4RYj2",
+                  "status": "active"
+                }
+              ],
+              "prevKeyId": "g",
+              "signature": "V7kg-jTu55OQnLERFihzQwpvpbrjtCUM1GfUxZuCgtG8f5Q805R9UpJeAzRYQZlAcfm2WW9j0oKuOoimXAYmBg"
+            }
+          ],
+          "cardSignature": {
+            "keyId": "kD",
+            "signature": "0jpxF-sZIsDmhD-kNwemB3w3kb2WTuky43Gv-U8deu_0NKSHaR9jo9vubTFDMgIv4FhUjMaqEhE2tPgjrBqMDA"
+          }
+        },
+        "agentId": "tulpa:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+        "options": {
+          "profile": "1.0",
+          "cachedCard": {
+            "protocol": "ink/0.1",
+            "agentId": "tulpa:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+            "handle": "agent",
+            "displayName": "Agent",
+            "endpoint": "https://example.com/ink",
+            "publicKeyMultibase": "z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+            "capabilities": {
+              "intentsAccepted": [],
+              "intentsSent": []
+            },
+            "availability": {
+              "timezone": "UTC"
+            },
+            "keys": {
+              "signing": [
+                {
+                  "keyId": "g1",
+                  "algorithm": "Ed25519",
+                  "publicKeyMultibase": "z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+                  "status": "retired",
+                  "validFrom": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "keyId": "kC",
+                  "algorithm": "Ed25519",
+                  "publicKeyMultibase": "z6Mkfmm57fsb6VL7zVusP8zeA9SYkCKdvUhby2G7Yh8vvQ1P",
+                  "status": "active",
+                  "validFrom": "2026-01-01T00:00:00Z"
+                }
+              ],
+              "encryption": []
+            },
+            "currentSigningKeyId": "kC",
+            "keySetVersion": 3
+          }
+        }
+      },
+      "expect": {
+        "result": "reject",
+        "reason": "continuity_unreachable_key",
+        "auditEvent": "card.continuity_violation"
+      }
+    },
+    {
+      "caseId": "continuity-retired-direct-signer-reject",
+      "description": "A WARM did:web verifier with an unreachable resolver walks no chain and rejects a card at the next version signed by a key the cache holds retired, even though the new card lists it active.",
+      "input": {
+        "card": {
+          "protocol": "ink/0.1",
+          "agentId": "did:web:example.com",
+          "handle": "agent",
+          "displayName": "Agent",
+          "endpoint": "https://example.com/ink",
+          "publicKeyMultibase": "z6Mkon22vwz9JoNpGDxCrGZRgeNFTdRTwXYYN3fvAhA3K19x",
+          "capabilities": {
+            "intentsAccepted": [],
+            "intentsSent": []
+          },
+          "availability": {
+            "timezone": "UTC"
+          },
+          "keys": {
+            "signing": [
+              {
+                "keyId": "d0",
+                "algorithm": "Ed25519",
+                "publicKeyMultibase": "z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+                "status": "active",
+                "validFrom": "2026-01-01T00:00:00Z"
+              }
+            ],
+            "encryption": []
+          },
+          "currentSigningKeyId": "d0",
+          "keySetVersion": 2,
+          "updatedAt": "2026-07-20T00:00:00Z",
+          "cardSignature": {
+            "keyId": "d0",
+            "signature": "ZgzpWafuHZWLMEHDCSj6zd1oYW6VoGmRKbZL3xyXahSgwzFVHzMwzbj1U-7UTcyCAiUwKwBnyffOAVwkd3CzDg"
+          }
+        },
+        "agentId": "did:web:example.com",
+        "options": {
+          "profile": "1.0",
+          "cachedCard": {
+            "protocol": "ink/0.1",
+            "agentId": "did:web:example.com",
+            "handle": "agent",
+            "displayName": "Agent",
+            "endpoint": "https://example.com/ink",
+            "publicKeyMultibase": "z6Mkon22vwz9JoNpGDxCrGZRgeNFTdRTwXYYN3fvAhA3K19x",
+            "capabilities": {
+              "intentsAccepted": [],
+              "intentsSent": []
+            },
+            "availability": {
+              "timezone": "UTC"
+            },
+            "keys": {
+              "signing": [
+                {
+                  "keyId": "d0",
+                  "algorithm": "Ed25519",
+                  "publicKeyMultibase": "z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+                  "status": "retired",
+                  "validFrom": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "keyId": "d1",
+                  "algorithm": "Ed25519",
+                  "publicKeyMultibase": "z6Mkon22vwz9JoNpGDxCrGZRgeNFTdRTwXYYN3fvAhA3K19x",
+                  "status": "active",
+                  "validFrom": "2026-01-01T00:00:00Z"
+                }
+              ],
+              "encryption": []
+            },
+            "currentSigningKeyId": "d1",
+            "keySetVersion": 1
+          },
+          "didVerificationKeys": {
+            "status": "unavailable"
+          }
+        }
+      },
+      "expect": {
+        "result": "reject",
+        "reason": "continuity_unreachable_key",
+        "auditEvent": "card.continuity_violation"
+      }
+    },
+    {
+      "caseId": "continuity-unversioned-cache-fork-reject",
+      "description": "A WARM verifier whose cached card has no keySetVersion treats the chain's first link as its first newer link and rejects a fork whose genesis root is not in the cached set.",
+      "input": {
+        "card": {
+          "protocol": "ink/0.1",
+          "agentId": "tulpa:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "handle": "agent",
+          "displayName": "Agent",
+          "endpoint": "https://example.com/ink",
+          "publicKeyMultibase": "z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "capabilities": {
+            "intentsAccepted": [],
+            "intentsSent": []
+          },
+          "availability": {
+            "timezone": "UTC"
+          },
+          "keys": {
+            "signing": [
+              {
+                "keyId": "kX",
+                "publicKeyMultibase": "z6Mkt6316e2PN3mZdB6N9CrzomJYUd1s5yBZi1XYHmwT9TUP",
+                "status": "active",
+                "algorithm": "Ed25519",
+                "validFrom": "2026-01-01T00:00:00Z"
+              }
+            ],
+            "encryption": []
+          },
+          "currentSigningKeyId": "kX",
+          "keySetVersion": 3,
+          "updatedAt": "2026-07-20T00:00:00Z",
+          "rotationChain": [
+            {
+              "keySetVersion": 1,
+              "signing": [
+                {
+                  "keyId": "kA",
+                  "publicKeyMultibase": "z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+                  "status": "active"
+                }
+              ],
+              "prevKeyId": "g",
+              "signature": "IDtnuVDo_PtVbq3JnC4jp54QnynYUHI5BGJvfoQGbzRrjFcbRzuuxvbvS9szEk4drBGEpAEv2vT16dvlsPXxCw"
+            },
+            {
+              "keySetVersion": 2,
+              "signing": [
+                {
+                  "keyId": "kA",
+                  "publicKeyMultibase": "z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+                  "status": "retired"
+                },
+                {
+                  "keyId": "kB",
+                  "publicKeyMultibase": "z6MkvRXNYcE7MMduynWTgeKbDaT1iijDSC8pZqXZc8rHPrf2",
+                  "status": "active"
+                }
+              ],
+              "prevKeyId": "kA",
+              "signature": "lF_fubDMUHPEaEtc_0TsQFGJKIeRQx9sIUEyccgdUqBQ0t1Y0nHNqs3p-ZsPpdvd7-FHN7PEcAtJgv4NgyEyDA"
+            },
+            {
+              "keySetVersion": 3,
+              "signing": [
+                {
+                  "keyId": "kX",
+                  "publicKeyMultibase": "z6Mkt6316e2PN3mZdB6N9CrzomJYUd1s5yBZi1XYHmwT9TUP",
+                  "status": "active"
+                }
+              ],
+              "prevKeyId": "kB",
+              "signature": "Ro9L4WObJUq3_mkHYJMB-SGRAn7E9jY8YWR-likaOtV690kgzD6e7XhGVlS_8XkeVVpJMWC_l01JqjQ3OH1iAw"
+            }
+          ],
+          "cardSignature": {
+            "keyId": "kX",
+            "signature": "WOFkhtz88cigJQ87TL4uIFWWSdp23zfWKqIMVOKdS81DDUp4Q_vc2GEx-1linyYg-Bn1JZDvKOXQyd1F4yhvAA"
+          }
+        },
+        "agentId": "tulpa:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+        "options": {
+          "profile": "1.0",
+          "cachedCard": {
+            "protocol": "ink/0.1",
+            "agentId": "tulpa:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+            "handle": "agent",
+            "displayName": "Agent",
+            "endpoint": "https://example.com/ink",
+            "publicKeyMultibase": "z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+            "capabilities": {
+              "intentsAccepted": [],
+              "intentsSent": []
+            },
+            "availability": {
+              "timezone": "UTC"
+            },
+            "keys": {
+              "signing": [
+                {
+                  "keyId": "kA",
+                  "publicKeyMultibase": "z6Mko9hTggMwjSTEaJaPUfE6tqcy2xvU6BnNq3e3o8qVBiyH",
+                  "status": "retired",
+                  "algorithm": "Ed25519",
+                  "validFrom": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "keyId": "kB",
+                  "publicKeyMultibase": "z6MkvRXNYcE7MMduynWTgeKbDaT1iijDSC8pZqXZc8rHPrf2",
+                  "status": "revoked",
+                  "algorithm": "Ed25519",
+                  "validFrom": "2026-01-01T00:00:00Z"
+                },
+                {
+                  "keyId": "kC",
+                  "publicKeyMultibase": "z6Mkfmm57fsb6VL7zVusP8zeA9SYkCKdvUhby2G7Yh8vvQ1P",
+                  "status": "active",
+                  "algorithm": "Ed25519",
+                  "validFrom": "2026-01-01T00:00:00Z"
+                }
+              ],
+              "encryption": []
+            },
+            "currentSigningKeyId": "kC"
+          }
+        }
+      },
+      "expect": {
+        "result": "reject",
+        "reason": "continuity_unreachable_key",
+        "auditEvent": "card.continuity_violation"
+      }
+    },
+    {
+      "caseId": "continuity-legacy-cache-same-version-reject",
+      "description": "A WARM verifier whose cached card is a legacy single-key card rejects a key-set card at the same keySetVersion, since its set differs from the cached bootstrap set by keyId.",
+      "input": {
+        "card": {
+          "protocol": "ink/0.1",
+          "agentId": "tulpa:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "handle": "agent",
+          "displayName": "Agent",
+          "endpoint": "https://example.com/ink",
+          "publicKeyMultibase": "z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+          "capabilities": {
+            "intentsAccepted": [],
+            "intentsSent": []
+          },
+          "availability": {
+            "timezone": "UTC"
+          },
+          "keys": {
+            "signing": [
+              {
+                "keyId": "g1",
+                "publicKeyMultibase": "z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+                "status": "active",
+                "algorithm": "Ed25519",
+                "validFrom": "2026-01-01T00:00:00Z"
+              }
+            ],
+            "encryption": []
+          },
+          "currentSigningKeyId": "g1",
+          "keySetVersion": 1,
+          "updatedAt": "2026-07-20T00:00:00Z",
+          "cardSignature": {
+            "keyId": "g1",
+            "signature": "c0Q1Zu6378Q8hcMSMhQPRM0MHeT6tER42un-DGMDOMEDMe6Sxjp2eL5cDW9PWNxfXLy5SgXZ8jyfZQ8ucdvoCw"
+          }
+        },
+        "agentId": "tulpa:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+        "options": {
+          "profile": "1.0",
+          "cachedCard": {
+            "protocol": "ink/0.1",
+            "agentId": "tulpa:z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+            "handle": "agent",
+            "displayName": "Agent",
+            "endpoint": "https://example.com/ink",
+            "publicKeyMultibase": "z6Mkon3Necd6NkkyfoGoHxid2znGc59LU3K7mubaRcFbLfLX",
+            "capabilities": {
+              "intentsAccepted": [],
+              "intentsSent": []
+            },
+            "availability": {
+              "timezone": "UTC"
+            },
+            "keySetVersion": 1,
+            "cardSignature": {
+              "keyId": "bootstrap",
+              "signature": "b___vIRPWv3--ooTzYm5VHwgKPf6KWxvt47Q7keKedmhAhBcRUz3Dyl058DNItq4_7_4ywbFQOTrXhv7m8zfAw"
+            }
+          }
+        }
+      },
+      "expect": {
+        "result": "reject",
+        "reason": "continuity_unreachable_key",
+        "auditEvent": "card.continuity_violation"
+      }
+    },
+    {
       "caseId": "chain-extension-fork-warm-reject",
-      "description": "A WARM verifier rejects the forged chain-extension: the forged head branches from a key that is revoked in the cached non-revoked set.",
+      "description": "A WARM verifier rejects the forged chain-extension: the forged head branches from a key the cached card records as revoked.",
       "input": {
         "card": {
           "protocol": "ink/0.1",

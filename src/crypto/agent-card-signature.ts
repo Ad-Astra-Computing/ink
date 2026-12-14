@@ -665,14 +665,14 @@ function checkContinuity(
   }
 
   // Reject a new card whose signing key is not reachable from the cached card's
-  // non-revoked signing set, directly OR through the rotation-chain links that
-  // connect the cached set to the new head (§6).
+  // `active` signing keys, directly OR through the first rotation-chain link
+  // newer than the cache (§6).
   const cachedSet = signingSetOf(cachedCard);
   const anchors: Uint8Array[] = [];
   for (const entry of cachedSet) {
-    if (entry.status !== "revoked" && entry.key) anchors.push(entry.key);
+    if (entry.status === "active" && entry.key) anchors.push(entry.key);
   }
-  // No non-revoked cached key means nothing can authorize the new card.
+  // A cached set with no active key reaches nothing.
   if (anchors.length === 0) {
     return { rejected: true, reason: "continuity_unreachable_key" };
   }
@@ -692,14 +692,14 @@ function checkContinuity(
   }
 
   // Only links newer than the cache connect it to the new head, so the first
-  // of them must be signed by a key the cache still holds non-revoked. An older
-  // link's signer may since have been revoked. A cache with no keySetVersion
+  // of them must be signed by a key active in the cache. An older link's signer
+  // may since have been retired or revoked. A cache with no keySetVersion
   // places no link, so the whole chain counts as newer.
   const firstNewer = verifiedLinks.find((link) => cachedVersion === null || link.keySetVersion > cachedVersion);
   if (firstNewer && anchors.some((k) => bytesEqual(k, firstNewer.signer))) {
     return { rejected: false, reason: "signed_authenticated" };
   }
-  // Directly: the card's own signer is a key the cache still holds non-revoked.
+  // Directly: the card's own signer is active in the cache.
   if (anchors.some((k) => bytesEqual(k, cardSignerKey))) {
     return { rejected: false, reason: "signed_authenticated" };
   }

@@ -44,8 +44,8 @@
       "profile": "base",
       "spec": "specs/ink-agent-card-signature.md",
       "summary": "Self-authenticating Agent Card proof: the cardSignature proof, rotation-chain rooting by principal kind, head binding, the unsigned-card ratchet, and the continuity and rollback rules.",
-      "caseCount": 59,
-      "sha256": "7995830dd19c01867192ba158b74119a2537601b77d81cf363f9a6d1d0b7907c"
+      "caseCount": 65,
+      "sha256": "2e3714b7221534dfabde5adad6cc4f71cef9c929a12ae931559b4d96402e51ce"
     },
     {
       "id": "agent-card-signature-phase-c",
