@@ -560,7 +560,9 @@ audit mark omit it.
     `active` in the new card but `retired` in the cached set. With no chain
     walked only the direct path of §6 applies, and a `retired` key does not
     anchor it. Reject with `continuity_unreachable_key`, `expect.auditEvent`
-    `card.continuity_violation`, retain the cached card.
+    `card.continuity_violation`, retain the cached card. A verifier that takes
+    the fail-closed branch of §4.2 also rejects this card, with its own
+    resolver-unavailable reason rather than `continuity_unreachable_key`.
 
 ## 9. Consistency with the stable-agentId model
 

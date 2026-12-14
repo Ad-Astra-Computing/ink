@@ -2336,7 +2336,7 @@
     },
     {
       "caseId": "continuity-retired-direct-signer-reject",
-      "description": "A WARM did:web verifier with an unreachable resolver walks no chain and rejects a card at the next version signed by a key the cache holds retired, even though the new card lists it active.",
+      "description": "A WARM did:web verifier with an unreachable resolver walks no chain and rejects a card at the next version signed by a key the cache holds retired, even though the new card lists it active. A verifier that takes the fail-closed branch of §4.2 also rejects this card, with its own resolver-unavailable reason rather than continuity_unreachable_key.",
       "input": {
         "card": {
           "protocol": "ink/0.1",
