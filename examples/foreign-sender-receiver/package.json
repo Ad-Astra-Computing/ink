@@ -13,7 +13,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@adastracomputing/ink": "^0.21.0"
+    "@adastracomputing/ink": "^0.22.0"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

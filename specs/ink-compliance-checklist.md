@@ -226,8 +226,8 @@ deployment rather than the library.
 | ER6c | `nonce_replay`, `nonceStore.has(nonce)` returned true after successful signature verify | MUST | Required | Protocol §3.5 | , | `test/security-round25.test.ts` |
 | ER6d | `nonce_store_error`, `nonceStore.has` or `.add` threw (fail-closed) | MUST | Required | Protocol §3.5 |, | `test/security-round25.test.ts` |
 | ER6e | `duplicate_nonce`, returned by the standalone `checkReplay` helper when a nonce is in `previouslySeenNonces` | MUST | Required | Protocol §3.5 | `replay-freshness` | `test/checklist-evidence.test.ts` |
-| ER7 | `unsupported_intent`, well-formed but unsupported intent (registered or vendor), decided before ER8 | MUST | Required | Protocol §3.1.1 | `intent-vocabulary` | `test/intent.test.ts`, `test/encryption-policy.test.ts` |
-| ER8 | `encryption_required`, plaintext where encrypted required, only once ER7 has confirmed the receiver supports the intent | MUST | Required | Protocol §3.4 | `intent-vocabulary` | `test/encryption-policy.test.ts` |
+| ER7 | `unsupported_intent`, well-formed but unsupported intent (registered or vendor), decided before ER8 | MUST | Required | Protocol §3.1.1 | `intent-vocabulary` | `test/intent.test.ts`, `test/encryption-policy.test.ts`, `examples/reference-receiver/test/inbound.test.ts` |
+| ER8 | `encryption_required`, plaintext where encrypted required, only once ER7 has confirmed the receiver supports the intent | MUST | Required | Protocol §3.4 | `intent-vocabulary` | `test/encryption-policy.test.ts`, `examples/reference-receiver/test/inbound.test.ts` |
 | ER9 | `rate_limited`, request rate exceeded. The library registers the code as a rejection reason; the limiter itself is receiver policy and has no library test | SHOULD | Required | Protocol §4 |, | receiver-side, none in the library |
 | ER10 | `handshake_budget_exhausted`, per-correlation budget hit | SHOULD | Required | Containment §5 |, | `test/ink-handshake-budget.test.ts` |
 | ER11 | `sender_rate_limited`, per-sender rate limit hit | SHOULD | Required | Containment §5 |, | `test/ink-handshake-budget.test.ts` |
