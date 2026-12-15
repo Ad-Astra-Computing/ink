@@ -4,6 +4,20 @@ All notable changes to INK are recorded
 here. Pre-1.0 releases follow `0.Y.Z` semantics, see
 [`docs/maturity.md`](docs/maturity.md) for the versioning policy.
 
+## Unreleased
+
+### Changes
+
+- The runnable examples (`examples/reference-receiver`, `examples/docker-receiver`,
+  `examples/foreign-sender-receiver`, `examples/reference-sender`,
+  `examples/reference-rp` and the `examples/mcp-contact-endpoint` source) move
+  to 0.22.0. The reference receiver and the MCP contact endpoint now decide an
+  intent with `validateEnvelope`, `checkIntentDisposition` and
+  `validateIntentPayload`, so a well-formed vendor intent they do not support
+  is refused as `unsupported_intent` rather than a schema error, and an
+  unsupported confidential intent is refused as `unsupported_intent` before the
+  encryption check.
+
 ## 0.22.0, open the intent vocabulary and tighten the verifiers
 
 ### Breaking
