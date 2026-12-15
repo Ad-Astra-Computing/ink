@@ -4,7 +4,7 @@ All notable changes to INK are recorded
 here. Pre-1.0 releases follow `0.Y.Z` semantics, see
 [`docs/maturity.md`](docs/maturity.md) for the versioning policy.
 
-## Unreleased
+## 0.22.0, open the intent vocabulary and tighten the verifiers
 
 ### Breaking
 
@@ -18,55 +18,18 @@ here. Pre-1.0 releases follow `0.Y.Z` semantics, see
   `validateMessage` never applied the 1 MiB canonical-byte ceiling
   `signMessage`/`verifyMessage` already enforce; it now does, over the
   signature-stripped body, before any signature work runs.
-
-### Additions
-
-- New `intent-vocabulary` conformance category (`base` profile, Protocol
-  §3.1.1). The `intent` field opens to a registered bare token or a
-  reverse-domain vendor token instead of a closed enum: a receiver no longer
-  rejects a message for carrying an intent name it does not recognize, and
-  decides `unsupported_intent` before `encryption_required` once it does.
-  New `checkIntentDisposition` (`CheckIntentDisposition` in Go) composes
-  that ordering for a plaintext envelope; `isIntentSupported`
-  (`IsIntentSupported` in Go) is the support-only half, for a decrypted inner
-  envelope, where the confidentiality half never applies since it is by
-  construction never plaintext. New `validateEnvelope` and
-  `validateIntentPayload` split `validateMessage` into an envelope check and
-  a per-intent payload check, so a receiver can decide support before
-  validating a payload it may not even know the shape of. `validateMessage`
-  keeps its combined behavior for a caller that supports every intent it
-  accepts.
-
-### Changes
-
-- The threat model opens with a dated security note on the December 2026 US
-  government guidance on elliptic curves, which covers both of INK's
-  primitives (Ed25519 and X25519). It quotes the official statements, describes
-  what INK would be exposed to if either curve is weaker than assumed and sets
-  out the post-quantum plan. It does not say either curve is broken.
-  SECURITY.md points to it.
-- Conformance vector `bad-intent-enum-rejects` (agent-card category) flipped
-  from reject to accept and was renamed
-  `unregistered-bare-intent-in-capabilities-accepts`, since an unrecognized
-  bare intent name in `capabilities` is now a valid card.
-
-### Fixes
-
-- Go `MemoryNonceStore` no longer drops its oldest nonce when full. The
-  store is shared by every sender and any new key can authenticate on first
-  contact, so a sender could push a captured nonce out with a burst of its own
-  signed requests and then replay it inside the freshness window. Each nonce
-  is now kept until its acceptance interval has passed (the five-minute
-  window plus the thirty-second future skew), only expired entries are
-  evicted, and a store full of live entries returns `ErrNonceStoreFull`, which
-  `VerifyInkAuth` reports as `nonce_store_error`. The store keeps wall-clock
-  milliseconds, the same clock the timestamp check reads, and holds an entry
-  through the inclusive end of its window. If the wall clock steps back
-  behind the latest time the store has seen, a nonce already recorded is
-  still a replay but new nonces get `ErrNonceStoreClockBehind` (also
-  `nonce_store_error`) until the clock catches up, so a rollback cannot make
-  an evicted nonce fresh again. The reference receiver example's in-memory
-  store had the same flaw and gets the same fix.
+- Every base64url field (signatures, keys, nonces, ephemeral keys and
+  ciphertext) now has exactly one accepted spelling in TypeScript, Go and the
+  `verify-inclusion` CLI. The shared decoder refuses CR and LF, which Go used
+  to skip inside a receipt signature, a checkpoint signature line or an
+  encrypted envelope, and it refuses non-zero unused trailing bits, which
+  gave each signature sixteen spellings that hashed differently in a
+  delegation parent hash. The CLI no longer drops junk characters from a
+  signature before decoding it. An honest encoder emits the one canonical
+  spelling, so only a peer that wraps lines or sets the unused bits is
+  refused. The `agent-card-signature` vector
+  `base64url-noncanonical-trailing-bit-accept` flipped from accept to reject
+  and was renamed `base64url-noncanonical-trailing-bit-reject`.
 - A warm card verifier now checks continuity only against the rotation links
   newer than its cached card, and the first of those links has to be signed by
   a key the cache holds as active. Before, any older link signed by a key the
@@ -74,7 +37,8 @@ here. Pre-1.0 releases follow `0.Y.Z` semantics, see
   since-revoked key could pass. A card at the cached `keySetVersion` with a
   different signing set is now rejected, as is any card when the cache holds
   no active key. A card signed directly by a key the cache holds as retired is
-  now rejected.
+  now rejected. A cold verifier, which holds no cached card, decides as
+  before.
 - The Go witness no longer lets one junk submission break audit queries for
   its scope. Before, `WitnessLog` admitted any hashable event and
   `AuditQueryResponse` returned every in-scope event with a non-empty
@@ -96,15 +60,25 @@ here. Pre-1.0 releases follow `0.Y.Z` semantics, see
   scope the query answers 409 unsigned instead of signing a response that
   drops one. Auditability §7.3 now says a witness must leave out an event
   whose signature it cannot verify and must not sign over an id conflict.
-  Client verification is unchanged.
-- Every base64url field (signatures, keys, nonces, ephemeral keys and
-  ciphertext) now has exactly one accepted spelling in TypeScript, Go and the
-  `verify-inclusion` CLI. The shared decoder refuses CR and LF, which Go used
-  to skip inside a receipt signature, a checkpoint signature line or an
-  encrypted envelope, and it refuses non-zero unused trailing bits, which
-  gave each signature sixteen spellings that hashed differently in a
-  delegation parent hash. The CLI no longer drops junk characters from a
-  signature before decoding it.
+  Client verification is unchanged. An operator upgrading
+  `ink-witness-server` has to pass `-agent-keys` to keep getting events back
+  from audit-query.
+- Go `MemoryNonceStore` no longer drops its oldest nonce when full. The
+  store is shared by every sender and any new key can authenticate on first
+  contact, so a sender could push a captured nonce out with a burst of its own
+  signed requests and then replay it inside the freshness window. Each nonce
+  is now kept until its acceptance interval has passed (the five-minute
+  window plus the thirty-second future skew), only expired entries are
+  evicted, and a store full of live entries returns `ErrNonceStoreFull`, which
+  `VerifyInkAuth` reports as `nonce_store_error`. The store keeps wall-clock
+  milliseconds, the same clock the timestamp check reads, and holds an entry
+  through the inclusive end of its window. If the wall clock steps back
+  behind the latest time the store has seen, a nonce already recorded is
+  still a replay but new nonces get `ErrNonceStoreClockBehind` (also
+  `nonce_store_error`) until the clock catches up, so a rollback cannot make
+  an evicted nonce fresh again. The reference receiver example's in-memory
+  store had the same flaw and gets the same fix. A caller that checks the
+  store's errors directly has two new ones to handle.
 - A checkpoint origin may now only contain characters a C2SP-aligned MUST
   allows: no C0 or C1 control character, no DEL, no `+` and no Unicode
   whitespace. The same grammar applies to a parsed checkpoint body's origin
@@ -112,11 +86,56 @@ here. Pre-1.0 releases follow `0.Y.Z` semantics, see
   a witness's own configured origin at construction time rather than at
   request time. Banning whitespace also closes an availability gap: an
   origin containing a space could parse but could never verify, since
-  `verifyCheckpointCore` splits the cosignature line at its first space.
+  `verifyCheckpointCore` splits the cosignature line at its first space. A
+  witness configured with such an origin now fails to start instead of
+  serving checkpoints nobody could verify.
 - A checkpoint tree size with a leading zero (`"007"`) is now rejected
   rather than parsed and silently normalized to its value without the
   padding. Two different byte strings parsing to the same value made an
-  accepted body's canonical serialization ambiguous.
+  accepted body's canonical serialization ambiguous. The `merkle-checkpoint`
+  vector `leading-zero-tree-size-normalizes` flipped from accept to reject
+  and was renamed `leading-zero-tree-size-rejects`.
+
+### Additions
+
+- New `intent-vocabulary` conformance category (`base` profile, Protocol
+  §3.1.1). The `intent` field opens to a registered bare token or a
+  reverse-domain vendor token instead of a closed enum: a receiver no longer
+  rejects a message for carrying an intent name it does not recognize, and
+  decides `unsupported_intent` before `encryption_required` once it does.
+  New `checkIntentDisposition` (`CheckIntentDisposition` in Go) composes
+  that ordering for a plaintext envelope; `isIntentSupported`
+  (`IsIntentSupported` in Go) is the support-only half, for a decrypted inner
+  envelope, where the confidentiality half never applies since it is by
+  construction never plaintext. New `validateEnvelope` and
+  `validateIntentPayload` split `validateMessage` into an envelope check and
+  a per-intent payload check, so a receiver can decide support before
+  validating a payload it may not even know the shape of. `validateMessage`
+  keeps its combined behavior for a caller that supports every intent it
+  accepts.
+
+### Changes
+
+- The reference receiver's did:web resolver now asks for an identity
+  encoding and refuses a DID document or Agent Card served with any other
+  `Content-Encoding` before reading it, matching the guard 0.21.0 added to the
+  library for CVE-2026-111497. A host that compresses those responses by
+  default has to serve them uncompressed to this example. The docker receiver
+  pins its Node base image to 24.24.0 by digest, installs without lifecycle
+  scripts and now needs Node 24.22.1 or later.
+- The threat model opens with a dated security note on the December 2026 US
+  government guidance on elliptic curves, which covers both of INK's
+  primitives (Ed25519 and X25519). It quotes the official statements, describes
+  what INK would be exposed to if either curve is weaker than assumed and sets
+  out the post-quantum plan. It does not say either curve is broken.
+  SECURITY.md points to it.
+- Conformance vector `bad-intent-enum-rejects` (agent-card category) flipped
+  from reject to accept and was renamed
+  `unregistered-bare-intent-in-capabilities-accepts`, since an unrecognized
+  bare intent name in `capabilities` is now a valid card.
+
+### Fixes
+
 - Checkpoint and checkpoint-adjacent documentation no longer claims C2SP
   wire compatibility. The format follows C2SP's line structure but differs
   on several points (hex versus base64 root hash, the `--` separator versus
