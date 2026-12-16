@@ -21,6 +21,10 @@ here. Pre-1.0 releases follow `0.Y.Z` semantics, see
 
 ### Changes
 
+- Protocol §3.1 now says a receiver treats `provenance.installationId` as an
+  opaque value it compares only for equality, and that a sender should send a
+  per-recipient pseudonym there so one owner's installations cannot be linked
+  across recipients. The schema is unchanged.
 - The runnable examples (`examples/reference-receiver`, `examples/docker-receiver`,
   `examples/foreign-sender-receiver`, `examples/reference-sender`,
   `examples/reference-rp` and the `examples/mcp-contact-endpoint` source) move

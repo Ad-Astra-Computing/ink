@@ -103,6 +103,10 @@ envelope.
 | `nonce` | MAY | string (<= 256) | Single-use replay nonce. Required at receipt when a nonce store is present (§3.5). |
 | `provenance` | MAY | object | Optional origin metadata (`origin`, `extensionId`, `installationId`). |
 
+Within `provenance`, `installationId` is opaque to the receiver, which MUST NOT
+interpret it beyond equality. A sender SHOULD use a per-recipient pseudonym for
+it, so one owner's installations cannot be linked across recipients.
+
 String length bounds are measured in UTF-16 code units. Unknown fields on the
 intent envelope are rejected by the strict schema; unknown fields on other
 top-level INK objects (handshake, receipt, audit) are accepted, not rejected; the
