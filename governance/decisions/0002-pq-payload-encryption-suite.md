@@ -43,8 +43,7 @@ unchanged.
 
 The traditional half is P-384 because it is one of the two curves the guidance
 does not flag. The post-quantum half is ML-KEM-1024 because it is the
-parameter set paired with P-384 in the draft and the one matching its security
-level.
+parameter set the draft pairs with P-384.
 
 ## Alternatives considered
 

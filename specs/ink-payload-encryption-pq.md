@@ -4,7 +4,7 @@
 **Authors:** Ad Astra Computing
 **Last updated:** 2026-12-14
 
-Requirement keywords **MUST**, **MUST NOT**, **SHOULD**, **SHOULD NOT**, and
+Requirement keywords **MUST**, **MUST NOT**, **SHOULD**, **SHOULD NOT** and
 **MAY** are used per RFC 2119.
 
 ## 1. Purpose
@@ -69,7 +69,10 @@ ML-KEM-1024 (FIPS 203), P-384 ECDH, SHAKE256 and SHA3-256 exactly as follows.
   are taken 48 at a time as P-384 scalar candidates, each read as a big-endian
   integer; the first candidate in the range 1 to n-1, where n is the order of
   the P-384 group, is the P-384 private key. Candidates outside that range are
-  skipped.
+  skipped. This follows Go's `crypto/hpke`. The construction the draft
+  references reads a single 48-byte candidate and fails if it is out of range.
+  The two agree except in that case. It has negligible probability, and the
+  vectors pin this profile's reading.
 - **Shared secret.**
   `SHA3-256(ss_PQ || ss_T || ct_T || ek_T || "MLKEM1024-P384")`, where `ss_PQ`
   is the 32-byte ML-KEM-1024 shared secret, `ss_T` the 48-byte P-384 ECDH
@@ -147,8 +150,10 @@ A sender reads `suites` as follows:
    that suite. It is invalid if any rule of this section fails: `keys` is not
    an array of 1 to 4 entries, a key entry is malformed under §4, a `keyId`
    repeats, the count of `active` keys is not exactly one, the active key's
-   validity window does not contain the current time, the same suite id
-   appears in more than one of the elements read or the active `publicKey` does not pass the
+   validity window does not contain the current time (`validFrom <= now`
+   and, when `validUntil` is present, `now <= validUntil`), the same suite id
+   appears in more than one of the elements read or the active `publicKey`
+   does not pass the
    encapsulation-key checks the draft requires (the ML-KEM-1024 input check of
    FIPS 203 on the first 1568 bytes and a valid uncompressed P-384 point on
    the last 97).
@@ -210,8 +215,9 @@ The AEAD additional data is the UTF-8 bytes of:
 ink/0.1:envelope-pq-v1\n<JCS(aadObject)>
 ```
 
-where `aadObject` is the RFC 8785 canonicalization (Protocol §3.2) of
-`{ protocol, type, from, suite, keyId, recipientKey, timestamp, messageNonce }`.
+where `aadObject` is the JSON object
+`{ protocol, type, from, suite, keyId, recipientKey, timestamp, messageNonce }`
+and `JCS` is the RFC 8785 canonicalization of Protocol §3.2, applied once.
 All values except `recipientKey` are the envelope's own strings, bound as
 received and never normalized. `recipientKey` is base64url of SHA-256 over
 the recipient's 1665-byte suite public key. It is not carried in the envelope:
