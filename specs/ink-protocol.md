@@ -462,6 +462,14 @@ MUST assert its own recipient identity so the inner `to` equals that DID.
 Full profile and vectors:
 [`ink-payload-encryption.md`](ink-payload-encryption.md).
 
+**Hybrid post-quantum suite.** An experimental, opt-in second suite pairing
+ML-KEM-1024 with P-384 through HPKE is defined in
+[`ink-payload-encryption-pq.md`](ink-payload-encryption-pq.md). A receiver
+advertises it in the Agent Card `suites` member and a sender uses it only for
+a receiver that has. It does not change anything in this section: the base
+scheme, AAD, outer envelope and decrypt decision above are unchanged, and a
+receiver that does not implement the profile keeps working on them.
+
 ### 3.5 Replay and freshness
 
 A receiver MUST enforce timestamp freshness and single-use nonces so a captured

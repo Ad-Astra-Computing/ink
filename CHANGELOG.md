@@ -6,6 +6,19 @@ here. Pre-1.0 releases follow `0.Y.Z` semantics, see
 
 ## Unreleased
 
+### Additions
+
+- New experimental spec `specs/ink-payload-encryption-pq.md` (`encryption-pq`
+  profile) for an opt-in hybrid post-quantum payload encryption suite,
+  `ink-pq-p384-mlkem1024-aes256gcm-v1`: HPKE with ML-KEM-1024 and P-384,
+  advertised through the reserved Agent Card `suites` member and selected on the
+  encrypted envelope by a new `suite` member. The base wire and base decryption
+  are unchanged. Decision record
+  `governance/decisions/0002-pq-payload-encryption-suite.md` explains the choice
+  of suite and the alternatives rejected. This is the spec only; neither
+  implementation supports the suite yet and its conformance categories land
+  with the vectors.
+
 ### Changes
 
 - The runnable examples (`examples/reference-receiver`, `examples/docker-receiver`,
