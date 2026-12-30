@@ -372,8 +372,8 @@ the conformance vectors.
 
 ## 9. Conformance
 
-The profile will be pinned by three conformance categories, landing with
-their vectors in a later change:
+Three categories have [experimental fixtures](../conformance/experimental/README.md)
+pending integration into the required corpus.
 
 - `payload-encryption-pq`: the decrypt decision of §5.3. Accepted cases pin the
   exact decrypted plaintext; rejected cases cover tamper of every AAD-bound
