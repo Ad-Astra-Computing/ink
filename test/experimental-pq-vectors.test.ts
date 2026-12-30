@@ -103,7 +103,9 @@ function select(input: Fields, card: Fields, ad: Advertisement) {
 
 for (const category of ["payload-encryption-pq", "suite-advertisement", "suite-selection"]) {
   const file = new URL("../conformance/experimental/" + category + ".json", import.meta.url);
-  const { cases }: { cases: Vector[] } = JSON.parse(readFileSync(file, "utf8"));
+  const corpus: { category: string; cases: Vector[] } = JSON.parse(readFileSync(file, "utf8"));
+  if (corpus.category !== category) throw new Error("Unexpected category in " + category);
+  const { cases } = corpus;
   const ids = new Set<string>();
   if (!cases.length) throw new Error("Empty " + category);
   for (const { caseId, input, expect: expected } of cases) {
@@ -118,7 +120,7 @@ for (const category of ["payload-encryption-pq", "suite-advertisement", "suite-s
           return;
         }
         const plain = await open(input);
-        expect(plain ? "accept" : "reject").toBe(expected.result);
+        expect(plain !== undefined ? "accept" : "reject").toBe(expected.result);
         if (plain) {
           expect(typeof expected.canonicalString).toBe("string");
           expect(Buffer.compare(plain, utf8.encode(String(expected.canonicalString)))).toBe(0);

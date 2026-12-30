@@ -362,13 +362,12 @@ closes this only for a sender that has already seen a signed advertisement.
 A revision may change the construction. §2 fixes how that is handled: a new
 suite id, not a reinterpretation.
 
-**Side channels.** ML-KEM-1024, P-384 ECDH and AES-GCM run on the platform:
-native WebCrypto in TypeScript and the Go standard library in Go. The
-TypeScript implementation also computes SHAKE256, SHA3-256 and the P-384
-public point from the seed using JavaScript hash and curve code the package
-already depends on, and it implements the combiner and HPKE key schedule
-itself. These operations are checked against the Go standard library through
-the conformance vectors.
+**Side channels.** The planned production profile calls for native WebCrypto
+in TypeScript and the Go standard library in Go for ML-KEM-1024, P-384
+ECDH and AES-GCM. The experimental TypeScript reader uses `hpke` with
+`@panva/hpke-noble` and `@noble/post-quantum` on public test data.
+Passing these fixtures establishes interoperability for the cases in §9.
+It makes no timing guarantees for production key handling.
 
 ## 9. Conformance
 
