@@ -3,7 +3,7 @@
 These fixtures follow [the experimental encryption profile](../../specs/ink-payload-encryption-pq.md#9-conformance).
 They are separate from the required v1 manifest until both implementations can run them. Do not count them toward v1 conformance.
 
-Run `cd go && go test -count=1 ./internal/pqvectors` from the repository root. To regenerate with Go 1.26, append `-update` and review the byte changes. All seeds are public test data. The Go generator checks each original ciphertext with the standard library before changing any fields. It also checks that the base card parser accepts every card. The negative decisions and sender policy are expected outcomes from the spec, pending independent receiver and sender runners.
+Run `cd go && go test -count=1 ./internal/pqvectors` from the repository root. To regenerate with Go 1.26, append `-update` and review the byte changes. All seeds are public test data. The Go generator checks each original ciphertext with the standard library before changing any fields. It also checks that the base card parser accepts every card. Run `go test ./ink -run TestExperimentalPayloadVectors` from the Go module to check all decisions with a separate test reader. It uses the same Go HPKE implementation as the generator. Cross-language verification is still pending.
 
 - In `payload-encryption-pq`, a seed alone requests public key derivation. Otherwise open the envelope with the given key map and recipient DID. Seeds and public keys use unpadded base64url. Compare successful output byte for byte with UTF-8 `canonicalString`. As in the base corpus, message signature verification is a separate operation.
 - In `suite-advertisement`, read the supplied card at `now`. A rejection applies only to the advertisement.

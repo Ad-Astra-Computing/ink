@@ -58,8 +58,7 @@ func generate(t *testing.T, category string) []byte {
 			}
 			return s
 		}
-		seal := func(header obj, plaintext string) obj {
-			digest := sha256.Sum256(pub)
+		sealForDigest := func(header obj, plaintext string, digest [32]byte) obj {
 			aad := []byte("ink/0.1:envelope-pq-v1\n" + canonical(change(header, "recipientKey", encode(digest[:]))))
 			info := []byte("ink/encrypt/" + suite)
 			enc, s, err := hpke.NewSender(sk.PublicKey(), hpke.HKDFSHA256(), hpke.AES256GCM(), info)
@@ -79,6 +78,9 @@ func generate(t *testing.T, category string) []byte {
 				t.Fatal("HPKE round trip failed", err)
 			}
 			return change(change(header, "enc", encode(enc)), "ciphertext", encode(ct))
+		}
+		seal := func(header obj, plaintext string) obj {
+			return sealForDigest(header, plaintext, sha256.Sum256(pub))
 		}
 		plain := canonical(inner)
 		env := seal(base, plain)
@@ -116,6 +118,14 @@ func generate(t *testing.T, category string) []byte {
 			add(m.id, "Change "+m.k+" after sealing.", change(in, "envelope", change(env, m.k, m.v)), reject)
 		}
 		add("key-id", "Relabel the same key.", obj{"recipientDid": to, "envelope": change(env, "keyId", "pq2"), "keys": obj{"pq2": keys(seed, "active")["pq1"]}}, reject)
+		add("recipient-key", "Seal with the right key but the wrong public key digest in AAD.",
+			change(in, "envelope", sealForDigest(base, plain, [32]byte{})), reject)
+		add("escaped-member", "Reject escaped inner member names after opening.",
+			change(in, "envelope", seal(base, `{"fr\u006fm":"`+from+`","to":"`+to+`"}`)), reject)
+		add("scalar-boundary", "Count supplementary characters as two UTF-16 units.",
+			change(in, "envelope", seal(change(base, "messageNonce", strings.Repeat("😀", 128)), plain)), accept)
+		add("scalar-overflow", "Reject an authenticated nonce longer than 256 UTF-16 units.",
+			change(in, "envelope", seal(change(base, "messageNonce", strings.Repeat("😀", 129)), plain)), reject)
 	case "suite-advertisement", "suite-selection":
 		cardCases(t, category, pub, add)
 	default:
@@ -188,6 +198,16 @@ func cardCases(t *testing.T, category string, pub []byte, add func(string, strin
 	ad("sixteenth", append(make([]any, 15), valid, valid), "valid")
 	ad("duplicate", []any{valid, valid}, "invalid")
 	ad("empty", []any{entry([]any{}...)}, "invalid")
+	ad("non-object-key", []any{entry(nil)}, "invalid")
+	ad("ignored-fields", []any{change(entry(change(key, "future", true)), "future", true)}, "valid")
+	ad("id-boundary", []any{entry(change(key, "keyId", strings.Repeat("😀", 64)))}, "valid")
+	ad("revoked-only", []any{entry(change(key, "status", "revoked"))}, "invalid")
+	ad("mixed", []any{obj{"suite": "unknown"}, valid}, "valid")
+	for _, field := range []string{"keyId", "publicKey", "status", "validFrom"} {
+		missing := maps.Clone(key)
+		delete(missing, field)
+		ad("missing-"+field, []any{entry(missing)}, "invalid")
+	}
 	ad("keys-type", []any{change(valid, "keys", true)}, "invalid")
 	ad("duplicate-key", []any{entry(key, change(key, "status", "retired"))}, "invalid")
 	ad("two-active", []any{entry(key, change(key, "keyId", "other"))}, "invalid")
