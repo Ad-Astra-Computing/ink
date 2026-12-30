@@ -262,6 +262,13 @@ jobs:
       - name: Install npm deps
         run: nix develop --no-update-lock-file --command npm ci
 
+      - name: Experimental payload interoperability in both directions
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/pq-interop.log"
+          nix develop --no-update-lock-file --command npm run test:pq-interop | tee "$log"
+          grep -q '^--- PASS: TestExperimentalTypeScriptToGo ' "$log"
+
       - name: TypeScript reference, staged vectors
         run: nix develop --no-update-lock-file --command npm run test:staged
 
