@@ -1,84 +1,68 @@
 name: nix-hash-sync
 
 on:
-  # pull_request_target is required: the job commits the recomputed hash back to
-  # the PR branch, which pull_request cannot do. Risk is mitigated by gating to
-  # same-repo Dependabot PRs only (see the job `if`), least-privilege, and
-  # persist-credentials:false. Accepted intentionally.
-  pull_request_target: # zizmor: ignore[dangerous-triggers]
-    types: [opened, synchronize]
-    paths: [package-lock.json]
+  schedule:
+    - cron: '23 */4 * * *'
+  workflow_dispatch:
 
-# Deny by default; the one job elevates to exactly what it needs.
 permissions: {}
 
 concurrency:
-  group: nix-hash-sync-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: nix-hash-sync
+  cancel-in-progress: false
 
 jobs:
-  sync:
-    # pull_request_target runs with repo write + secrets, so gate hard: only
-    # Dependabot's own PRs, and only when they originate from a branch in THIS
-    # repo (never a fork). The PR-author login is more robust than github.actor,
-    # and the same-repo guard means the checked-out head is repo-controlled.
-    if: >-
-      github.event.pull_request.user.login == 'dependabot[bot]' &&
-      github.event.pull_request.head.repo.full_name == github.repository
+  compute:
+    if: github.ref == 'refs/heads/main'
     permissions:
-      contents: write
+      contents: read
       pull-requests: read
     runs-on: ubuntu-latest
-    env:
-      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+    timeout-minutes: 20
+    outputs:
+      updates: ${{ steps.hash.outputs.updates }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Pin to the immutable event SHA, not the mutable branch ref, so the
-          # branch cannot move between event evaluation and checkout (TOCTOU).
-          # The commit-back step targets head.ref explicitly via the API.
-          ref: ${{ github.event.pull_request.head.sha }}
-          # The repo token is provided per-step via GITHUB_TOKEN env, not git
-          # config — never persist it into the checkout of PR-supplied code.
           persist-credentials: false
+      - name: Find root npm updates
+        id: discover
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/nix-hash-sync.mjs discover
 
       - name: Install Nix
+        if: steps.discover.outputs.prs != '[]'
         uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
         with:
           extra-conf: |
             experimental-features = nix-command flakes
 
-      - name: Compute new npmDepsHash
+      - name: Compute hashes with the main branch Nix pin
         id: hash
-        run: |
-          # --inputs-from .: the nixpkgs flake.lock pins, not the registry's,
-          # so the hash is computed by the same prefetch-npm-deps the build
-          # verifies it with.
-          NEW=$(nix run --inputs-from . nixpkgs#prefetch-npm-deps -- package-lock.json)
-          # prefetch-npm-deps already prints the sha256- prefix; strip any
-          # existing prefix before re-adding one so the hash is never
-          # double-prefixed (which produces an unparseable SRI hash).
-          NEW=${NEW#sha256-}
-          echo "value=sha256-${NEW}" >> "$GITHUB_OUTPUT"
-
-      - name: Read current hash
-        id: current
-        run: |
-          CURRENT=$(grep -oE 'npmDepsHash = "sha256-[A-Za-z0-9+/=]*"' flake.nix | head -1 | sed -E 's/.*"(sha256-[^"]*)".*/\1/')
-          echo "value=$CURRENT" >> "$GITHUB_OUTPUT"
-
-      - name: Update flake.nix and commit via API (signed)
-        if: steps.hash.outputs.value != steps.current.outputs.value
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NEW_HASH: ${{ steps.hash.outputs.value }}
-          PR_BRANCH: ${{ github.event.pull_request.head.ref }}
-        run: |
-          sed -i "s|npmDepsHash = \"sha256-[A-Za-z0-9+/=]*\"|npmDepsHash = \"${NEW_HASH}\"|g" flake.nix
-          ENCODED=$(base64 -w0 flake.nix)
-          CURRENT_SHA=$(gh api "repos/${{ github.repository }}/contents/flake.nix?ref=${PR_BRANCH}" --jq '.sha')
-          gh api -X PUT "repos/${{ github.repository }}/contents/flake.nix" \
-            -f message="flake: sync npmDepsHash after dependency bump" \
-            -f content="$ENCODED" \
-            -f sha="$CURRENT_SHA" \
-            -f branch="$PR_BRANCH"
+          GH_TOKEN: ${{ github.token }}
+          PRS: ${{ steps.discover.outputs.prs }}
+        run: node scripts/nix-hash-sync.mjs compute
+
+  sync:
+    needs: compute
+    if: needs.compute.outputs.updates != '[]'
+    permissions:
+      contents: write
+      pull-requests: read
+    strategy:
+      fail-fast: false
+      matrix:
+        pr: ${{ fromJSON(needs.compute.outputs.updates) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Recheck eligibility and commit against the original head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ toJSON(matrix.pr) }}
+        run: node scripts/nix-hash-sync.mjs sync
