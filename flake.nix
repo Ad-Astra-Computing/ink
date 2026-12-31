@@ -52,7 +52,7 @@
       # both packages. The hash moves with every lockfile change; `nix flake
       # check` builds the packages and prints the value to paste when it is
       # stale.
-      npmDepsHash = "sha256-bfb4CN8z6/VIFByqtKzKEE+VS6WaQdaP7CDL8tFlVwg=";
+      npmDepsHash = "sha256-tNVfavwXy8/x9nZwC57FE+3gC6W3QvSlpItUYxgDLI0=";
       npmDeps = pkgs.fetchNpmDeps {
         name = "ink-${pkg.version}-npm-deps";
         src = ./.;
