@@ -534,7 +534,7 @@ function landingHtml(did: string, host: string, build: BuildInfo): string {
     "<footer>",
     "<div>",
     "<div class=\"brand\">Ad Astra Computing</div>",
-    "<div class=\"copy\">&copy; 2026 Ad Astra Computing, Inc. All rights reserved.</div>",
+    `<div class="copy">&copy; ${new Date().getUTCFullYear()} Ad Astra Computing, Inc. All rights reserved.</div>`,
     "<div class=\"build\">Running <a href=\"/_build\">@adastracomputing/ink " + safeInkVersion + "</a></div>",
     "</div>",
     "<nav class=\"footer-links\" aria-label=\"Footer links\">",
