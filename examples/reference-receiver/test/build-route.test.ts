@@ -90,6 +90,19 @@ describe("build surface", () => {
     expect(res.headers.get(BUILD_INFO_HEADER)).toBe(`ink=${inkPkg.version}; deployment=dep-1`);
   });
 
+  it("updates the copyright year on the first request of a new UTC year", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      for (const instant of ["2031-12-31T23:59:59Z", "2032-01-01T00:00:00Z"]) {
+        vi.setSystemTime(new Date(instant));
+        const html = await (await get("/")).text();
+        expect(html).toContain(`&copy; ${instant.slice(0, 4)} Ad Astra Computing`);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("shows the library version in the landing page footer", async () => {
     // The header and `/_build` are machine-facing. A person reading the page
     // gets no hint that the deployment is a release behind unless the footer
